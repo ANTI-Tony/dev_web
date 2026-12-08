@@ -19,10 +19,10 @@
 | 机器 | macOS 15.6.1，arm64 |
 | Node.js | 20.19.5 与 26.14.0：两个版本下都跑过全部单元测试、集成测试和浏览器端到端测试（大权重用例只在 20.19.5 下跑过）。26.x 是部署平台使用的版本 |
 | 数据库 | PostgreSQL 15.9，本机，每轮测试前清空并重新执行迁移。线上的库是 Neon 上的 PostgreSQL 18.7 |
-| 对象存储 | MinIO RELEASE.2025-09-06，本机，S3 协议（分片上传、预签名地址、Range） |
-| 持续集成 | GitHub Actions（ubuntu-latest、Node 26.13.1、PostgreSQL 与 MinIO 容器、Playwright 自带的 Chromium），见 `.github/workflows/ci.yml`。每次推送执行下表除大权重以外的全部套件，在 PostgreSQL 15（支持的最低版本）和 18（线上的版本）上各跑一遍。提交 `c279b05` 的那一轮在两个版本上全部通过：<https://github.com/ANTI-Tony/dev_web/actions/runs/48066327521> |
+| 对象存储 | MinIO RELEASE.2025-09-06，本机，S3 协议（分片上传、预签名地址、Range）。允许浏览器直传的来源名单和持续集成里的相同（本地开发与端到端测试的两个地址） |
+| 持续集成 | GitHub Actions（ubuntu-latest、Node 26.13.1、PostgreSQL 与 MinIO 容器、Playwright 自带的 Chromium），见 `.github/workflows/ci.yml`。每次推送执行下表除大权重以外的全部套件，在 PostgreSQL 15（支持的最低版本）和 18（线上的版本）上各跑一遍。接入对象存储这一批提交的情况：`9754a92`、`50bdf82` 两轮在新加的存储探测测试上失败——测试用的来源不在持续集成里那个 MinIO 放行的名单内，而本机的 MinIO 当时放行所有来源，所以在本机看不出来；`81c1d4b` 改了测试，`4c7b170` 把本机的配置改成和持续集成一致。`4c7b170` 的那一轮（<https://github.com/ANTI-Tony/dev_web/actions/runs/48088904571>）：PostgreSQL 18 全部通过；PostgreSQL 15 上单元与集成测试通过，之后两次都卡在「安装端到端测试用的浏览器」这一步（运行环境下载依赖的问题，同一步在另一格上用了 20 秒），浏览器端到端测试在这一格上没有跑到。在它之前，最后一轮两个版本都完整通过的是 `39e8b13`：<https://github.com/ANTI-Tony/dev_web/actions/runs/48080787564> |
 | 浏览器 | Google Chrome 158.0.8127.108，以及 Playwright 1.65.2 自带的 Chromium（Chrome Headless Shell 159.0.8154.6，持续集成用的就是它）；两种浏览器下端到端测试都全部通过 |
-| 登录 | 测试用的 OIDC 身份服务（`services/api/src/testing/mock-oidc.ts`），走与线上相同的授权码流程 |
+| 登录 | 测试用的 OIDC 身份服务（`services/api/src/testing/mock-oidc.ts`），走完整的授权码流程。线上用的是 GitHub 登录，它换取令牌和读取账号是另一段代码，对着一个模拟的 GitHub 测（`services/api/test/auth.test.ts`） |
 | 应用 | Next.js 16.5.1 生产构建（`next build` + `next start`），接口与异步任务和网页在同一进程 |
 
 线上用到、本地没有的部分：Cloudflare R2、GitHub OAuth、Vercel 函数运行环境、独立部署的 worker。托管 PostgreSQL 和 R2 已经接入线上，但自动化测试没有对着它们跑过（测试会清空数据库和桶）；R2 的行为用存储探测核对过，见线上部署记录。
@@ -32,8 +32,8 @@
 | 套件 | 命令 | 结果 |
 |---|---|---|
 | 契约（OpenAPI 生成、结构、限额） | `npm test -w @damox/contracts` | 21 / 21 |
-| 接口集成测试（真实数据库与对象存储；每个响应都对照 OpenAPI 校验） | `npm test -w @damox/api` | 94 / 94 |
-| 异步任务（校验流水线、队列、生命周期、对账、预算、对象备份、存储探测） | `npm test -w @damox/jobs` | 190 / 190 |
+| 接口集成测试（真实数据库与对象存储；每个响应都对照 OpenAPI 校验） | `npm test -w @damox/api` | 96 / 96 |
+| 异步任务（校验流水线、队列、生命周期、对账、预算、对象备份、存储探测） | `npm test -w @damox/jobs` | 191 / 191 |
 | 网页单元测试（上传引擎、续传记录、发布检查、内容安全策略、Markdown 策略等） | `npm test -w @damox/web` | 150 / 150 |
 | 浏览器端到端 | `npm run test:e2e` | 55 / 55（另有 2 条大权重用例默认跳过，见下一行） |
 | 大权重（1 GiB 文件 + 真实多分片模型） | `E2E_LARGE=1 npm run test:e2e -- specs/07-large.spec.ts` | 2 / 2 |
@@ -79,7 +79,7 @@
 | 项目 | 需要什么 | 怎么验证 |
 |---|---|---|
 | Cloudflare R2 | 生产桶已接入，存储探测全部通过（见线上部署记录）。还缺：真实浏览器经站点的直传；线上函数从桶里读文件的实际速度（桶在大洋洲，函数在美国东部）；桶上的生命周期规则（运行时令牌读不了桶配置，没有核对）；预发布桶 | 管理员登录后上传一个大于一个分片（64 MiB）的真实模型，走完校验、发布、匿名下载并比对 SHA-256，记下校验用时；在控制台确认生命周期规则是 9 天。建了预发布桶之后，把 `TEST_S3_*` 指向它重跑 `npm test -w @damox/api` 与端到端测试（含 `E2E_LARGE=1`） |
-| GitHub 登录 | OAuth 应用已创建，`GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET`、`ADMIN_IDENTITIES` 已设置（见线上部署记录）。还缺：真实账号的实际登录 | 管理员账号登录一次，确认回到站点、完成注册并且是管理员；对象存储接入后再用两个真实账号走一遍注册、发布、收藏 |
+| GitHub 登录 | OAuth 应用已创建，`GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET`、`ADMIN_IDENTITIES` 已设置（见线上部署记录）。还缺：应用里登记的回调地址改成 `https://damox.dev/...`（只有应用的所有者能改），以及真实账号的实际登录 | 管理员账号登录一次，确认回到站点、完成注册并且是管理员；再用两个真实账号走一遍注册、发布、收藏 |
 | 托管 PostgreSQL | 已接入 Neon 免费档并执行了迁移（见线上部署记录）。还缺：能把按时间点恢复窗口设到 7 天以上的档位（免费档只有 6 小时） | 换档位之后做一次按时间点恢复的演练，按 [`runbook-recovery.md`](runbook-recovery.md) 第 3.4 节执行并用第 10 节的模板记录。接口集成测试没有对着托管库跑（会清空数据），由持续集成在同一个大版本（18）上跑 |
 | 对象备份（真实环境） | 第二个 R2 桶和只管这个桶的令牌；一个常驻的 worker，或者一台定时执行备份命令的机器 | 按[恢复手册](runbook-recovery.md)第 3.5 节配置；`backup run` 之后 `backup status` 的 `pending` 为 0；`backup verify --deep` 通过；删掉主桶里一个测试对象后 `backup restore` 能取回 |
 | 异步任务的运行方式 | 决定用独立 worker 容器还是只靠网页函数和每天一次的定时器 | worker 镜像在持续集成里构建，并在容器里完成过真实的上传校验（见「结果总览」），但还没有部署到任何容器平台。只靠网页函数时，一轮最多处理约 3.6 GiB 的文件（[部署说明](deployment.md)第 7 节），实际读取速度要接入 R2 后用真实文件测 |
@@ -103,14 +103,14 @@
 | 数据库 | Neon 免费档，资源名 `damox-dev-db`，美国东部，PostgreSQL 18.7；迁移 `0001_init`、`0002_metric_counters`、`0003_blob_backup` 已执行。限制见[部署说明](deployment.md)第 4 节 |
 | 未配置 | 对象备份（`BACKUP_S3_*`）、告警通知渠道（`ALERT_WEBHOOK_URL`）、运营主体与联系邮箱；没有部署 worker |
 
-在 <https://damox.dev> 实际核对过的内容（2026-12-08，接入对象存储和域名之后，提交 `39e8b13` 的部署）：
+在 <https://damox.dev> 实际核对过的内容（2026-12-08。对象存储和域名是随提交 `39e8b13` 的部署接入的；除另有说明的以外，下面各项在提交 `9754a92` 的部署上又核对了一遍）：
 
 - **就绪**：`/healthz` 返回 `{"status":"ok","storage":"configured","database":"ok"}`；`/api/v1/readyz` 返回 200，`checks` 里 `database` 和 `storage` 都是 `ok`；`/api/v1/meta` 的 `environment` 为 `production`，`registrationOpen` 为 `false`，`storageConfigured` 为 `true`，`authProviders` 里只有 `github`，`limits.maxFileBytes` 为 2147483648。
 - **域名**：`https://damox.dev` 证书有效；`https://www.damox.dev/...` 和 `https://damox-dev.vercel.app/...` 返回 308，跳到主域名下的同一路径。
 - **数据库**：迁移用直连地址执行，三个迁移全部显示「已执行」；应用走连接池地址，`GET /api/v1/repos` 返回 200 和空列表。连接校验服务端证书（`verify-full`）。Neon 自带的 HTTP 数据接口不带令牌访问返回 401；库里只有属主账号和 Neon 自己的内部角色，没有任何表对其他角色授权。
 - **页面**：探索页返回 200，显示「还没有公开的模型」；登录页、欢迎页、管理页、条款都返回 200。没有编造任何数据。
 - **响应头**：`Strict-Transport-Security`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy`；页面的 `Cache-Control` 为 `private, no-store`；内容安全策略的 `connect-src` 只有本站和 R2 的 S3 端点。
-- **登录**：登录页显示「使用 GitHub 登录」和「注册尚未开放」。`/api/v1/auth/login/github` 返回 302，跳到 GitHub 的授权页，参数里的回调地址是 `https://damox.dev/api/v1/auth/callback/github`，带 PKCE（S256）和 `state`；防伪造用的临时 Cookie 是 `__Host-` 前缀、`HttpOnly`、`Secure`、`SameSite=Lax`。向 GitHub 的换取令牌接口提交这组 Client ID 与 Secret 加一个无效的授权码，得到的是「授权码无效」而不是「凭证错误」，说明凭证有效。**还没有真实账号实际登录过**：回调之后的建立会话、注册、管理员身份只在本地和持续集成里验证过；GitHub 应用里登记的回调地址要由应用的所有者改成新域名，改之前 GitHub 会拒绝这次登录。
+- **登录**：登录页显示「使用 GitHub 登录」和「注册尚未开放」。`/api/v1/auth/login/github` 返回 302，跳到 GitHub 的授权页，参数里的回调地址是 `https://damox.dev/api/v1/auth/callback/github`，带 PKCE（S256）和 `state`；防伪造用的临时 Cookie 是 `__Host-` 前缀、`HttpOnly`、`Secure`、`SameSite=Lax`。向 GitHub 的换取令牌接口提交这组 Client ID 与 Secret 加一个无效的授权码，得到的是「授权码无效」而不是「凭证错误」，说明凭证有效。**还没有真实账号实际登录过**：回调之后向 GitHub 换取令牌、读取账号、建立会话、注册、按数字 ID 认定管理员，这一段只对着模拟的 GitHub 测过（`services/api/test/auth.test.ts`，模拟按 GitHub 文档里的做法应答，核对回调地址和 PKCE），没有对着真实的 GitHub 走过。GitHub 应用里登记的回调地址要由应用的所有者改成新域名，改之前 GitHub 会拒绝这次登录。
 - **来源校验**：不带登录状态的写请求，来源是 `https://damox.dev` 时返回 401 `unauthenticated`（通过了来源校验），来源是旧地址或别的站点时返回 403 `origin_not_allowed`。`robots.txt` 为整站 `Disallow: /`。定时入口不带口令返回 401。
 - **后台任务**：旧地址改成跳转之后，用 `vercel crons run /api/internal/cron` 触发定时器，数据库的 `jobs` 表里随即多出这个时间段的 `recover_uploads` 和 `expire_uploads`，都是一次执行成功。Vercel 的请求记录里，这次调用的主机名是部署自己的地址（不是任何一个域名），在美国东部（`iad1`）执行，返回 200，所以域名上的跳转不影响它。改动之后按计划时间（每天 19 点 UTC 起的一小时内）自动触发的那一次，写这份记录时还没有发生。
 - **线上函数访问 R2**：接入之后线上第一次执行了 `reconcile_storage`、`gc_blobs`、`recover_uploads`，都是一次成功。对账报告（`reconciliation_runs` 第 1 条）`clean` 为 `true`：桶里 0 个对象、0 个挂着的分片上传，各项发现都是 0。

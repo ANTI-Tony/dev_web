@@ -13,11 +13,12 @@ import {
   fillCardAndPublish,
   putParts,
   resetDatabase,
+  sha256Of,
   testClient,
   uploadBytes,
   type TestClient,
 } from '@damox/api/testing';
-import { MIB, type CreateUploadResponse, type ReleaseDetail } from '@damox/contracts';
+import { MIB, type CreateUploadResponse, type ReleaseDetail, type UploadSession } from '@damox/contracts';
 import { drainOnce } from '../src/drain';
 import { recoverUploads } from '../src/handlers/cleanup';
 import { gcBlobs } from '../src/handlers/gc';
@@ -324,6 +325,71 @@ test('对账：会话结束后清理一直没做 → 补做；挂着的分片上
   assert.equal(report.findings.unknownMultipartUploads.aborted, 0, '没有记录的分片上传要超过会话最长期限才中止');
   assert.equal(await pendingMultipart(h.realStore, h.prefix), 1);
   assert.deepEqual(await quota(), [0, 0]);
+});
+
+test('对账：存储每次列出来的上传编号都不一样（R2 的做法）时，进行中的上传不会被中止', async () => {
+  // R2 列出分片上传时给的编号，和创建时返回的不是同一个字符串，每次列出来的也不一样；
+  // 但哪一个都可以拿去查分片、中止。这里用一层包装模拟这种行为。
+  let serial = 0;
+  const aliases = new Map<string, string>();
+  const real = (id: string): string => aliases.get(id) ?? id;
+  const r2Like = wrapStore(h.realStore, {
+    listMultipartUploads: async (options) => {
+      const page = await h.realStore.listMultipartUploads(options);
+      return {
+        ...page,
+        uploads: page.uploads.map((upload) => {
+          serial += 1;
+          const alias = `listed-${serial}`;
+          aliases.set(alias, upload.uploadId);
+          return { ...upload, uploadId: alias };
+        }),
+      };
+    },
+    abortMultipartUpload: (key, id) => h.realStore.abortMultipartUpload(key, real(id)),
+    listParts: (key, id, options) => h.realStore.listParts(key, real(id), options),
+    listAllParts: (key, id) => h.realStore.listAllParts(key, real(id)),
+  });
+  useStore(ctx, r2Like);
+
+  const bytes = deterministicBytes(6 * MIB, 11);
+  const created = await a.expect<CreateUploadResponse>(201, 'POST', `/releases/${releaseId}/uploads`, {
+    body: { path: 'big.gguf', sizeBytes: bytes.length },
+  });
+  const first = await putParts(a, created.upload!.id, created.upload!, bytes, [1]);
+
+  // 会话还在进行：两轮对账都不把它当成多余的，也不中止。
+  for (let round = 0; round < 2; round += 1) {
+    const during = await reconcileStorage(ctx, { minAgeSeconds: 0 });
+    assert.deepEqual(during.findings.staleMultipartUploads, { count: 0, aborted: 0 });
+    assert.deepEqual(during.findings.unknownMultipartUploads, { count: 0, aborted: 0 });
+    assert.equal(during.bucket.pendingMultipartUploads, 1);
+  }
+  assert.equal(await pendingMultipart(h.realStore, h.prefix), 1);
+
+  // 之后照常传完、合并。
+  const rest = await putParts(a, created.upload!.id, created.upload!, bytes, [2]);
+  const done = await a.expect<UploadSession>(202, 'POST', `/uploads/${created.upload!.id}/complete`, {
+    body: { sha256: sha256Of(bytes), parts: [...first, ...rest] },
+  });
+  assert.equal(done.status, 'verifying');
+  assert.equal(await pendingMultipart(h.realStore, h.prefix), 0);
+
+  // 会话已经结束、清理也记成做完了，分片上传却还挂着：用列出来的编号中止。
+  const second = await a.expect<CreateUploadResponse>(201, 'POST', `/releases/${releaseId}/uploads`, {
+    body: { path: 'other.gguf', sizeBytes: bytes.length },
+  });
+  await putParts(a, second.upload!.id, second.upload!, bytes, [1]);
+  await ctx.db
+    .updateTable('uploads')
+    .set({ state: 'aborted', object_removed_at: ctx.now(), updated_at: ctx.now() })
+    .where('id', '=', second.upload!.id)
+    .execute();
+  const waiting = await reconcileStorage(ctx);
+  assert.deepEqual(waiting.findings.staleMultipartUploads, { count: 0, aborted: 0 }, '刚结束的先放着');
+  const after = await reconcileStorage(ctx, { minAgeSeconds: 0 });
+  assert.deepEqual(after.findings.staleMultipartUploads, { count: 1, aborted: 1 });
+  assert.equal(await pendingMultipart(h.realStore, h.prefix), 0);
 });
 
 test('对账：配额与明细不一致只报告；星标数按明细重建', async () => {

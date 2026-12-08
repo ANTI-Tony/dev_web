@@ -246,6 +246,12 @@ export async function reconcileStorage(
   }
 
   // ---- 4. 挂着的分片上传 --------------------------------------------------------
+  // 一个分片上传是不是数据库里记着的那一个，只看对象键和会话状态，不比较上传编号。
+  // Cloudflare R2 每次列出来的编号都是另一个字符串：和创建时返回的不同，两次列出来的也互不相同
+  // （哪一个都可以拿去查分片、中止）。按编号比较的话，R2 上每一个进行中的上传都会被当成多余的而中止。
+  // 对象键是每个会话独有的（uploads.object_key 唯一），键对得上、会话还在进行，就不动它。
+  // 同一个键上万一多出一个（创建时存储侧成功但响应丢了，重试又建了一个），留到会话结束后一起中止：
+  // 没有人拿着它的编号，里面不会有分片。
   const unknownMaxAgeMs = (ctx.config.limits.uploadMaxLifetimeSeconds + 24 * 3600) * 1000;
   let multipartCursor: { key: string; uploadId: string } | undefined;
   do {
@@ -256,7 +262,7 @@ export async function reconcileStorage(
     if (pending.length === 0) continue;
     const rows = await ctx.db
       .selectFrom('uploads')
-      .select(['object_key', 'provider_upload_id', 'state'])
+      .select(['object_key', 'state'])
       .where(
         'object_key',
         'in',
@@ -269,13 +275,12 @@ export async function reconcileStorage(
       bucket.pendingMultipartUploads += 1;
       const row = rowByKey.get(upload.key);
       const ageMs = now - upload.initiatedAt.getTime();
-      if (row && row.provider_upload_id === upload.uploadId && (row.state === 'uploading' || row.state === 'completing')) {
-        continue;
-      }
+      if (row && (row.state === 'uploading' || row.state === 'completing')) continue;
       if (row) {
         if (ageMs < minAgeMs) continue;
         findings.staleMultipartUploads.count += 1;
         if (!dryRun) {
+          // 用列出来的编号中止：会话记着的那个这时可能已经合并或中止过了。
           await store.abortMultipartUpload(upload.key, upload.uploadId);
           findings.staleMultipartUploads.aborted += 1;
         }

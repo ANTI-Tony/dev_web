@@ -1,7 +1,11 @@
 /**
  * 登录与注册：走完整的 OIDC 授权码流程（本机的测试身份服务），不绕过任何一步。
+ * 文件末尾是 GitHub 登录：它不是 OIDC，换取令牌和读取账号是另一段代码，对着一个模拟的 GitHub 测。
  */
 import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import type { AppContext } from '../src/context';
 import { createTestContext, startMockOidc, testClient, type MockOidc, type TestClient } from '../src/testing/index';
@@ -214,5 +218,194 @@ test('未开放注册时新身份不能注册，名单内的管理员身份可�
     assert.equal(events.length, 1);
   } finally {
     await closed.close();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// GitHub 登录
+// ---------------------------------------------------------------------------
+
+interface GithubAccount {
+  id: number;
+  login: string;
+  name: string | null;
+}
+
+/**
+ * 模拟 GitHub 的两个接口：换取令牌（github.com/login/oauth/access_token）和读取账号（api.github.com/user）。
+ * 按真实 GitHub 的做法应答：换取令牌出错时状态码仍是 200，错误写在正文里；只有请求头要了 JSON 才返回 JSON；
+ * 读取账号时没有 User-Agent 的请求被拒绝；授权码只能用一次，并且核对回调地址和 PKCE。
+ */
+async function startMockGithub() {
+  const clientId = 'Iv1.test-client';
+  const clientSecret = 'test-secret';
+  const codes = new Map<string, { account: GithubAccount; redirectUri: string; challenge: string }>();
+  const tokens = new Map<string, GithubAccount>();
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    req.on('end', () => {
+      const json = (status: number, body: unknown) => {
+        res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify(body));
+      };
+      const url = new URL(req.url ?? '/', 'http://github.test');
+      if (req.method === 'POST' && url.pathname === '/login/oauth/access_token') {
+        const form = new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+        if (!String(req.headers.accept).includes('application/json')) {
+          // 真实的 GitHub 默认返回表单编码的正文。
+          res.writeHead(200, { 'content-type': 'application/x-www-form-urlencoded' });
+          res.end('error=wrong_accept_header');
+          return;
+        }
+        if (form.get('client_id') !== clientId || form.get('client_secret') !== clientSecret) {
+          return json(200, { error: 'incorrect_client_credentials', error_description: 'The client_id and/or client_secret passed are incorrect.' });
+        }
+        const grant = codes.get(form.get('code') ?? '');
+        codes.delete(form.get('code') ?? '');
+        if (!grant) {
+          return json(200, { error: 'bad_verification_code', error_description: 'The code passed is incorrect or expired.' });
+        }
+        if (form.get('redirect_uri') !== grant.redirectUri) {
+          return json(200, { error: 'redirect_uri_mismatch', error_description: 'The redirect_uri MUST match the registered callback URL for this application.' });
+        }
+        const verifier = form.get('code_verifier') ?? '';
+        if (createHash('sha256').update(verifier).digest('base64url') !== grant.challenge) {
+          return json(200, { error: 'bad_verification_code', error_description: 'PKCE verification failed.' });
+        }
+        const token = `gho_${randomBytes(12).toString('hex')}`;
+        tokens.set(token, grant.account);
+        return json(200, { access_token: token, token_type: 'bearer', scope: '' });
+      }
+      if (req.method === 'GET' && url.pathname === '/user') {
+        if (!req.headers['user-agent']) {
+          res.writeHead(403, { 'content-type': 'text/plain' });
+          res.end('Request forbidden by administrative rules. Please make sure your request has a User-Agent header.');
+          return;
+        }
+        const account = tokens.get(String(req.headers.authorization).replace(/^Bearer /, ''));
+        if (!account) return json(401, { message: 'Bad credentials' });
+        return json(200, { ...account, node_id: 'MDQ6VXNlcjE=', type: 'User', email: null });
+      }
+      return json(404, { message: 'Not Found' });
+    });
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return {
+    clientId,
+    clientSecret,
+    authorizeUrl: `${origin}/login/oauth/authorize`,
+    tokenUrl: `${origin}/login/oauth/access_token`,
+    apiUrl: origin,
+    /** 相当于用户在 GitHub 的授权页上点了同意：发一个授权码。 */
+    approve(account: GithubAccount, authorize: URL): string {
+      const code = randomBytes(10).toString('hex');
+      codes.set(code, {
+        account,
+        redirectUri: authorize.searchParams.get('redirect_uri')!,
+        challenge: authorize.searchParams.get('code_challenge')!,
+      });
+      return code;
+    },
+    close: () => new Promise<void>((resolve) => server.close(() => resolve())),
+  };
+}
+
+test('GitHub 登录：换取令牌、读取账号，以数字 ID 作为身份；未开放注册时只有名单里的 ID 能进来', async () => {
+  const github = await startMockGithub();
+  const context = await createTestContext({
+    GITHUB_CLIENT_ID: github.clientId,
+    GITHUB_CLIENT_SECRET: github.clientSecret,
+    GITHUB_AUTHORIZE_URL: github.authorizeUrl,
+    GITHUB_TOKEN_URL: github.tokenUrl,
+    GITHUB_API_URL: github.apiUrl,
+    ADMIN_IDENTITIES: 'github:4242',
+    REGISTRATION_OPEN: 'false',
+  });
+  try {
+    const client = testClient(context);
+    const meta = await client.expect(200, 'GET', '/meta');
+    assert.deepEqual(meta.features.authProviders, [{ id: 'github', name: 'GitHub' }]);
+
+    /** 走一遍登录。`code` 不给时由模拟的 GitHub 发一个；给了就原样带回（用来模拟无效的授权码）。 */
+    const signIn = async (account: GithubAccount, options: { code?: string; returnTo?: string } = {}) => {
+      const start = await client.raw('GET', '/auth/login/github', { query: { returnTo: options.returnTo } });
+      assert.equal(start.status, 302);
+      const stateCookie = cookieFrom(start, 'damox_oauth');
+      assert.ok(stateCookie);
+      const authorize = new URL(start.headers.get('location')!);
+      assert.equal(`${authorize.origin}${authorize.pathname}`, github.authorizeUrl);
+      assert.equal(authorize.searchParams.get('client_id'), github.clientId);
+      assert.equal(authorize.searchParams.get('redirect_uri'), 'http://localhost:3000/api/v1/auth/callback/github');
+      assert.equal(authorize.searchParams.get('code_challenge_method'), 'S256');
+      // 不申请任何权限范围：只读取公开的账号信息。
+      assert.equal(authorize.searchParams.get('scope'), null);
+      const code = options.code ?? github.approve(account, authorize);
+      const done = await client.as(stateCookie).raw('GET', '/auth/callback/github', {
+        query: { code, state: authorize.searchParams.get('state')! },
+      });
+      assert.equal(done.status, 302);
+      return { location: done.headers.get('location')!, cookie: cookieFrom(done, 'damox_session') };
+    };
+
+    // 名单里的 ID：注册关闭时也能进来，完成注册后是管理员。
+    const owner = await signIn({ id: 4242, login: 'Octo-Cat', name: 'The Octocat' }, { returnTo: '/admin' });
+    assert.equal(owner.location, 'http://localhost:3000/welcome?returnTo=%2Fadmin');
+    const pending = await client.as(owner.cookie).expect(200, 'GET', '/session');
+    assert.equal(pending.state, 'signup_pending');
+    assert.equal(pending.signup.provider, 'github');
+    assert.equal(pending.signup.suggestedHandle, 'octo-cat');
+    assert.equal(pending.signup.displayName, 'The Octocat');
+    const me = await client.as(owner.cookie).expect(201, 'POST', '/auth/signup', { body: { handle: 'octo-cat', acceptTerms: true } });
+    assert.equal(me.role, 'admin');
+    const identity = await context.db.selectFrom('identities').select(['provider', 'subject', 'login']).executeTakeFirstOrThrow();
+    assert.deepEqual(identity, { provider: 'github', subject: '4242', login: 'Octo-Cat' });
+
+    // 再次登录：认的是数字 ID。改了登录名还是同一个账号，记录里的登录名跟着更新。
+    const again = await signIn({ id: 4242, login: 'renamed-cat', name: null }, { returnTo: '/admin' });
+    assert.equal(again.location, 'http://localhost:3000/admin');
+    assert.equal((await client.as(again.cookie).expect(200, 'GET', '/session')).user.handle, 'octo-cat');
+    assert.equal((await context.db.selectFrom('identities').select('login').executeTakeFirstOrThrow()).login, 'renamed-cat');
+    assert.equal((await context.db.selectFrom('users').select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirstOrThrow()).n, 1);
+
+    // 不在名单里的账号：注册关闭时被挡住，不留下会话。
+    const stranger = await signIn({ id: 77, login: 'stranger', name: null });
+    assert.equal(stranger.location, 'http://localhost:3000/login?error=registration_closed');
+    assert.equal(stranger.cookie, undefined);
+
+    // 无效的授权码：GitHub 返回 200 加一段错误说明，登录失败并回到登录页。
+    const invalid = await signIn({ id: 4242, login: 'octo-cat', name: null }, { code: 'not-a-real-code' });
+    assert.equal(invalid.location, 'http://localhost:3000/login?error=provider_error');
+    assert.equal(invalid.cookie, undefined);
+  } finally {
+    await context.close();
+    await github.close();
+  }
+});
+
+test('GitHub 登录：Client Secret 不对时登录失败，不建立会话', async () => {
+  const github = await startMockGithub();
+  const context = await createTestContext({
+    GITHUB_CLIENT_ID: github.clientId,
+    GITHUB_CLIENT_SECRET: 'wrong-secret',
+    GITHUB_AUTHORIZE_URL: github.authorizeUrl,
+    GITHUB_TOKEN_URL: github.tokenUrl,
+    GITHUB_API_URL: github.apiUrl,
+  });
+  try {
+    const client = testClient(context);
+    const start = await client.raw('GET', '/auth/login/github');
+    const authorize = new URL(start.headers.get('location')!);
+    const code = github.approve({ id: 1, login: 'someone', name: null }, authorize);
+    const done = await client.as(cookieFrom(start, 'damox_oauth')).raw('GET', '/auth/callback/github', {
+      query: { code, state: authorize.searchParams.get('state')! },
+    });
+    assert.equal(done.headers.get('location'), 'http://localhost:3000/login?error=provider_error');
+    assert.equal(cookieFrom(done, 'damox_session'), undefined);
+    assert.equal((await context.db.selectFrom('sessions').select((eb) => eb.fn.countAll<number>().as('n')).executeTakeFirstOrThrow()).n, 0);
+  } finally {
+    await context.close();
+    await github.close();
   }
 });

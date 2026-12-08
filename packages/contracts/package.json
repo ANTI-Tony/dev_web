@@ -1,0 +1,25 @@
+{
+  "name": "@damox/contracts",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "description": "damox.dev HTTP/JSON 契约：常量、校验规则、路由表与由此生成的 OpenAPI 文档和类型",
+  "exports": {
+    ".": "./src/index.ts",
+    "./openapi": "./src/generated/openapi.ts",
+    "./api-types": "./src/generated/api.d.ts"
+  },
+  "scripts": {
+    "generate": "tsx scripts/generate.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node ../../scripts/run-tests.mjs src",
+    "test:unit": "node ../../scripts/run-tests.mjs src"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "openapi-typescript": "^7.13.0"
+  }
+}

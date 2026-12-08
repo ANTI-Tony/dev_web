@@ -29,8 +29,10 @@ export interface ProbeResult {
 export interface ProbeOptions {
   /** 浏览器直传时页面的来源（站点地址）。给了就核对跨域头；备份桶不经过浏览器，不给。 */
   origin?: string;
-  /** 要求别的来源的预检被拒绝。本地的 MinIO 放行所有来源，所以本地和测试环境不要求。 */
+  /** 要求别的来源的预检被拒绝。本机直接启动的 MinIO 放行所有来源，所以本地和测试环境不要求。 */
   expectForeignOriginBlocked?: boolean;
+  /** 凭预签名地址发请求用的函数，默认是全局的 fetch。测试用它模拟跨域配置不对的存储。 */
+  fetch?: typeof fetch;
 }
 
 const MIB = 1024 * 1024;
@@ -69,6 +71,7 @@ export async function runStorageProbe(store: ObjectStore, options: ProbeOptions 
   };
   const origin = options.origin;
   const withOrigin: Record<string, string> = origin ? { origin } : {};
+  const request = options.fetch ?? fetch;
 
   const stamp = `${Date.now()}-${randomBytes(4).toString('hex')}`;
   const prefix = store.objectKey(`probe/${stamp}/`);
@@ -86,7 +89,7 @@ export async function runStorageProbe(store: ObjectStore, options: ProbeOptions 
 
     const now = new Date();
     const url1 = store.presignUploadPart({ key, uploadId, partNumber: 1, contentLength: part1.length, expiresInSeconds: 900, now });
-    const put1 = await fetch(url1, { method: 'PUT', body: asBody(part1), headers: withOrigin });
+    const put1 = await request(url1, { method: 'PUT', body: asBody(part1), headers: withOrigin });
     const etag1 = put1.headers.get('etag') ?? '';
     await put1.arrayBuffer();
     check('凭预签名地址上传分片', put1.status === 200 && etag1.length > 0, String(put1.status));
@@ -98,10 +101,10 @@ export async function runStorageProbe(store: ObjectStore, options: ProbeOptions 
     const url2 = store.presignUploadPart({ key, uploadId, partNumber: 2, contentLength: part2.length, expiresInSeconds: 900, now });
     if (origin) {
       const preflightHeaders = { origin, 'access-control-request-method': 'PUT', 'access-control-request-headers': 'content-type' };
-      const preflight = await fetch(url2, { method: 'OPTIONS', headers: preflightHeaders });
+      const preflight = await request(url2, { method: 'OPTIONS', headers: preflightHeaders });
       await preflight.arrayBuffer();
       check('本站来源的预检被放行', preflight.status < 300 && preflight.headers.get('access-control-allow-origin') === origin, String(preflight.status));
-      const foreign = await fetch(url2, { method: 'OPTIONS', headers: { ...preflightHeaders, origin: FOREIGN_ORIGIN } });
+      const foreign = await request(url2, { method: 'OPTIONS', headers: { ...preflightHeaders, origin: FOREIGN_ORIGIN } });
       await foreign.arrayBuffer();
       const foreignAllowed = foreign.headers.get('access-control-allow-origin');
       const blocked = foreignAllowed !== FOREIGN_ORIGIN && foreignAllowed !== '*';
@@ -109,12 +112,12 @@ export async function runStorageProbe(store: ObjectStore, options: ProbeOptions 
       else notes.push(`别的来源的预检${blocked ? '被拒绝' : '被放行'}（${foreign.status}）。`);
     }
 
-    const wrongLength = await fetch(url2, { method: 'PUT', body: asBody(part2.subarray(0, part2.length - 1)), headers: withOrigin });
+    const wrongLength = await request(url2, { method: 'PUT', body: asBody(part2.subarray(0, part2.length - 1)), headers: withOrigin });
     check('请求体长度和签名里的不一致时被拒绝', wrongLength.status === 403, `${wrongLength.status} ${await errorCodeOf(wrongLength)}`);
     const tampered = url2.replace(/X-Amz-Signature=([0-9a-f])/, (_match, first: string) => `X-Amz-Signature=${first === '0' ? '1' : '0'}`);
-    const badSignature = await fetch(tampered, { method: 'PUT', body: asBody(part2), headers: withOrigin });
+    const badSignature = await request(tampered, { method: 'PUT', body: asBody(part2), headers: withOrigin });
     check('改动签名后被拒绝', badSignature.status === 403, `${badSignature.status} ${await errorCodeOf(badSignature)}`);
-    const otherPart = await fetch(url2.replace('partNumber=2', 'partNumber=3'), { method: 'PUT', body: asBody(part2), headers: withOrigin });
+    const otherPart = await request(url2.replace('partNumber=2', 'partNumber=3'), { method: 'PUT', body: asBody(part2), headers: withOrigin });
     check('改动签名覆盖的参数后被拒绝', otherPart.status === 403, `${otherPart.status} ${await errorCodeOf(otherPart)}`);
     const expiredUrl = store.presignUploadPart({
       key,
@@ -124,14 +127,14 @@ export async function runStorageProbe(store: ObjectStore, options: ProbeOptions 
       expiresInSeconds: 900,
       now: new Date(Date.now() - 20 * 60_000),
     });
-    const expired = await fetch(expiredUrl, { method: 'PUT', body: asBody(part2), headers: withOrigin });
+    const expired = await request(expiredUrl, { method: 'PUT', body: asBody(part2), headers: withOrigin });
     const expiredAllowed = expired.headers.get('access-control-allow-origin');
     check('过期的上传地址被拒绝', expired.status === 403, `${expired.status} ${await errorCodeOf(expired)}`);
     if (origin && !expiredAllowed) {
       notes.push('过期的上传地址返回的 403 不带跨域头：浏览器里的脚本读不到状态码，只看得到一次失败的请求。');
     }
 
-    const put2 = await fetch(url2, { method: 'PUT', body: asBody(part2), headers: withOrigin });
+    const put2 = await request(url2, { method: 'PUT', body: asBody(part2), headers: withOrigin });
     const etag2 = put2.headers.get('etag') ?? '';
     await put2.arrayBuffer();
     check('最后一个分片可以小于 5 MiB', put2.status === 200 && etag2.length > 0, String(put2.status));
@@ -196,18 +199,18 @@ export async function runStorageProbe(store: ObjectStore, options: ProbeOptions 
     // ---- 下载：浏览器凭预签名地址 ----------------------------------------------------
     const fileName = '模型 v1 "final".gguf';
     const getUrl = store.presignGetObject({ key, fileName, expiresInSeconds: 300, now: new Date() });
-    const download = await fetch(getUrl);
+    const download = await request(getUrl);
     const downloaded = await bytesOf(download);
     check('凭预签名地址下载，SHA-256 一致', download.status === 200 && sha256(downloaded) === sha256(whole), String(download.status));
     const disposition = download.headers.get('content-disposition') ?? '';
     check('下载的响应是附件并带文件名', /^attachment/.test(disposition) && disposition.includes(encodeURIComponent(fileName)), disposition.slice(0, 80));
     check('下载的响应类型是 application/octet-stream', download.headers.get('content-type') === 'application/octet-stream', String(download.headers.get('content-type')));
-    const partial = await fetch(getUrl, { headers: { range: 'bytes=100-199' } });
+    const partial = await request(getUrl, { headers: { range: 'bytes=100-199' } });
     const partialBytes = await bytesOf(partial);
     check('下载支持按范围续传', partial.status === 206 && partialBytes.equals(whole.subarray(100, 200)), String(partial.status));
-    const expiredGet = await fetch(store.presignGetObject({ key, fileName, expiresInSeconds: 300, now: new Date(Date.now() - 10 * 60_000) }));
+    const expiredGet = await request(store.presignGetObject({ key, fileName, expiresInSeconds: 300, now: new Date(Date.now() - 10 * 60_000) }));
     check('过期的下载地址被拒绝', expiredGet.status === 403, `${expiredGet.status} ${await errorCodeOf(expiredGet)}`);
-    const anonymous = await fetch(getUrl.split('?')[0]!);
+    const anonymous = await request(getUrl.split('?')[0]!);
     check('不带签名访问对象被拒绝（桶不是公开的）', [400, 401, 403].includes(anonymous.status), `${anonymous.status} ${await errorCodeOf(anonymous)}`);
 
     // ---- 其余操作 --------------------------------------------------------------------
@@ -235,7 +238,7 @@ export async function runStorageProbe(store: ObjectStore, options: ProbeOptions 
     const tinyId = await store.createMultipartUpload(tinyKey);
     cleanup.push(() => store.abortMultipartUpload(tinyKey, tinyId));
     const tinyUrl = store.presignUploadPart({ key: tinyKey, uploadId: tinyId, partNumber: 1, contentLength: tinyBody.length, expiresInSeconds: 900, now: new Date() });
-    const tinyPut = await fetch(tinyUrl, { method: 'PUT', body: asBody(tinyBody), headers: withOrigin });
+    const tinyPut = await request(tinyUrl, { method: 'PUT', body: asBody(tinyBody), headers: withOrigin });
     const tinyEtag = tinyPut.headers.get('etag') ?? '';
     await tinyPut.arrayBuffer();
     await store.completeMultipartUpload(tinyKey, tinyId, [{ partNumber: 1, etag: tinyEtag }]);

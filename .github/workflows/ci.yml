@@ -2,6 +2,7 @@
 #
 # 每一步用的都是根目录 package.json 里的脚本，在本机可以原样执行（见 README.md 的「常用命令」）。
 # 依赖的 PostgreSQL 与 S3 兼容服务用 infra/local/docker-compose.yml 启动，和本地 Docker 方式是同一份配置。
+# 全部步骤在两个 PostgreSQL 大版本上各跑一遍：15（支持的最低版本，也是本地开发用的）和 18（线上托管数据库的版本）。
 # 不跑大权重用例（E2E_LARGE=1）：它需要约 2.5 GiB 磁盘和外网下载，留给上线前在预发布环境手工执行。
 name: CI
 
@@ -22,11 +23,23 @@ concurrency:
 
 jobs:
   check:
-    name: 检查与测试
+    name: 检查与测试（PostgreSQL ${{ matrix.postgres }}）
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      # 一个版本失败时另一个照常跑完：要知道问题是不是只出在某个版本上。
+      fail-fast: false
+      matrix:
+        include:
+          - postgres: "15"
+            pg_data_mount: /var/lib/postgresql/data
+          # 18 起官方镜像的数据目录按大版本分层，卷要挂在上一级。
+          - postgres: "18"
+            pg_data_mount: /var/lib/postgresql
     env:
       NEXT_TELEMETRY_DISABLED: "1"
+      DAMOX_PG_VERSION: ${{ matrix.postgres }}
+      DAMOX_PG_DATA_MOUNT: ${{ matrix.pg_data_mount }}
     steps:
       - name: 取出代码
         uses: actions/checkout@v7
@@ -48,10 +61,13 @@ jobs:
       - name: 类型检查（全部工作区）
         run: npm run typecheck
 
-      - name: 启动 PostgreSQL 15 与 S3 兼容服务
+      - name: 启动 PostgreSQL ${{ matrix.postgres }} 与 S3 兼容服务
         run: |
           docker compose -f infra/local/docker-compose.yml up -d --wait postgres minio
           docker compose -f infra/local/docker-compose.yml run --rm init
+          # 确认连上的确实是这一格要测的大版本。
+          docker compose -f infra/local/docker-compose.yml exec -T postgres \
+            psql -h 127.0.0.1 -U damox -d damox_dev -Atc 'show server_version' | tee /dev/stderr | grep -q "^${{ matrix.postgres }}\."
 
       - name: 数据库迁移：执行、回滚、再执行
         env:
@@ -96,7 +112,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-test-results
+          name: e2e-test-results-pg${{ matrix.postgres }}
           path: tests/e2e/test-results/
           if-no-files-found: ignore
           retention-days: 7

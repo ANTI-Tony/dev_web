@@ -10,6 +10,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
+import { normalizeConnectionString } from './connection';
 
 export interface MigrationFile {
   version: string;
@@ -58,7 +59,7 @@ export async function loadMigrations(dir: string = DEFAULT_MIGRATIONS_DIR): Prom
 }
 
 async function withLockedClient<T>(connectionString: string, fn: (client: pg.Client) => Promise<T>): Promise<T> {
-  const client = new pg.Client({ connectionString, application_name: 'damox-migrate' });
+  const client = new pg.Client({ connectionString: normalizeConnectionString(connectionString), application_name: 'damox-migrate' });
   await client.connect();
   try {
     await client.query('SELECT pg_advisory_lock($1)', [LOCK_KEY]);

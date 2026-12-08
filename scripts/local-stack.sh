@@ -18,6 +18,10 @@ PG_DATA="$LOCAL/pg"
 MINIO_DATA="${DAMOX_MINIO_DATA:-$LOCAL/minio}"
 S3_USER="${DAMOX_S3_ACCESS_KEY_ID:-damoxlocal}"
 S3_PASS="${DAMOX_S3_SECRET_ACCESS_KEY:-damoxlocal-secret-key}"
+# 允许浏览器直传分片的来源。默认值和 infra/local/docker-compose.yml（持续集成用的就是它）相同：
+# 两边不一样的话，涉及跨域的测试会在本机通过、在持续集成里失败。
+# 换了网页端口要相应修改，设为 * 则不限来源。改了之后要 stop 再 start 才生效。
+CORS_ORIGINS="${DAMOX_CORS_ORIGINS:-http://localhost:3000,http://localhost:3210}"
 DATABASES=(damox_dev damox_test damox_e2e)
 
 find_pg_bin() {
@@ -64,6 +68,7 @@ start_minio() {
   mkdir -p "$MINIO_DATA"
   if ! minio_running; then
     MINIO_ROOT_USER="$S3_USER" MINIO_ROOT_PASSWORD="$S3_PASS" MINIO_BROWSER=off \
+      MINIO_API_CORS_ALLOW_ORIGIN="$CORS_ORIGINS" \
       nohup minio server "$MINIO_DATA" --address "127.0.0.1:$S3_PORT" --quiet >"$LOCAL/minio.log" 2>&1 &
     echo $! >"$LOCAL/minio.pid"
   fi

@@ -1,0 +1,317 @@
+# 部署说明
+
+这份文档说明怎样把 damox.dev 部署起来：网页与接口放在 Vercel，数据放在托管的 PostgreSQL，文件放在 Cloudflare R2，登录用 GitHub。
+
+> **现状（2026-12-08）**
+>
+> - Vercel 项目 `damox-dev` 已经连接 GitHub 仓库（生产分支 `main`，推送即发布）并且已经部署，线上地址是 <https://damox-dev.vercel.app>。生产环境里设置了 `APP_SECRET` 和 `CRON_SECRET`。
+> - 数据库、对象存储、GitHub 登录都还没有接入；域名 `damox.dev` 还没有购买，所以线上地址是 Vercel 分配的。
+> - 站点现在以「未接入」状态运行：页面可以打开，会如实说明哪一部分还没有接入，`/healthz` 返回 `not_configured`。接下来一项一项接。
+> - 本文第 2 节的项目设置、第 10 节表格里「还没有接入时」一列，是在线上核对过的。第 4 到 9 节凡是需要云端凭证的步骤都**没有实际执行过**；第一次执行时，把结果记进 [acceptance.md](acceptance.md) 的待验证项。
+
+环境变量的完整清单、默认值和含义在 [.env.example](../.env.example)，本文只说每个变量在部署时从哪里来、设在哪里。
+
+## 1. 组成
+
+| 部件 | 放在哪里 | 说明 |
+|---|---|---|
+| 网页 + 接口 | Vercel（一个项目） | 接口默认挂在网页同源的 `/api/v1` 下，与网页在同一个函数里运行，不需要单独部署 |
+| 数据库 | 托管 PostgreSQL 15 或更高 | 需要 `pg_trgm` 扩展、连接池、按时间点恢复 |
+| 文件 | Cloudflare R2 私有桶 | 浏览器凭预签名地址直传和下载，文件内容不经过 Vercel |
+| 登录 | GitHub OAuth 应用 | 也支持任何符合 OpenID Connect 的身份服务 |
+| 后台任务 | 网页所在的函数顺带处理，和/或一个常驻的容器 worker | 见第 7 节。大文件校验需要 worker |
+
+环境分两套：生产和预发布。两套各有自己的数据库、桶、OAuth 应用和密钥，互不共用。在 Vercel 上，Production 环境对应生产，Preview 环境对应预发布（代码按 `VERCEL_ENV` 自动判断，不需要设置 `DAMOX_ENV`）。
+
+## 2. Vercel 项目
+
+项目设置是下面这样，都已经设置好。
+
+| 设置 | 取值 | 说明 |
+|---|---|---|
+| Root Directory | `apps/web` | 定时器配置在 `apps/web/vercel.json` |
+| Framework Preset | Next.js | |
+| Build Command、Install Command、Output Directory | 不覆盖，用默认值 | |
+| Node.js Version | 26.x | 与 `.nvmrc` 一致 |
+| Deployment Protection | Standard Protection | 生产域名公开；预览地址和每次部署自带的地址需要登录 Vercel 才能打开 |
+| Include files outside the root directory in the Build Step | 打开（默认就是打开的） | 网页从仓库里的 `packages/contracts`、`services/api`、`services/jobs` 引用代码，关掉会构建失败 |
+| Fluid compute | 打开（新项目默认打开） | 接口和定时入口声明了最长执行 300 秒（`maxDuration = 300`）。免费的 Hobby 方案在开启 Fluid compute 时上限正好是 300 秒 |
+| 函数所在地区 | 现在是默认的 `iad1`（美国东部）。数据库要建在离它近的地方，或者把它改到离数据库近的地方 | 在项目的 Functions 设置里改 |
+
+部署有两种方式：
+
+- **连接 Git 仓库（现在用的方式）。** 项目已经连接仓库，生产分支是 `main`。推送到 `main` 自动发布到生产，其他分支和拉取请求生成预览部署。
+- **用命令行。** 在仓库根目录执行（不要进到 `apps/web` 里执行；项目的关联信息在根目录的 `.vercel/` 里，这个目录不进版本库，第一次要先执行 `npx vercel link`）：
+
+  ```sh
+  npx vercel deploy          # 预览部署
+  npx vercel deploy --prod   # 发布到生产
+  ```
+
+2026-12-08 的首次部署（提交 `88e403c`）构建通过，之后每次推送都自动构建并发布。
+
+改了环境变量之后要重新部署才生效，已经在运行的部署不会读到新值。
+
+### 定时器
+
+`apps/web/vercel.json` 里配置了一个定时器：每天 UTC 19:00 请求 `/api/internal/cron`，处理到期的定时任务和积压的后台任务。
+
+- Vercel 调用时自动带上 `Authorization: Bearer <CRON_SECRET>`。没有设置 `CRON_SECRET` 时这个入口返回 503，凭证不对返回 401。
+- 定时器只在生产部署上运行，预览部署不会被调用。
+- 调用失败不会自动重试。
+- `CRON_SECRET` 的值在构建时就被这次部署记下来了。改了它之后必须重新部署，否则定时器继续用旧值。
+- **Hobby 方案只允许每天一次**，而且不保证准点：配置成 19:00，实际会在 19:00–19:59 之间触发。配置成更频繁的表达式，部署会直接失败。Pro 方案可以到每分钟一次，那时可以把 `vercel.json` 里的表达式改密（例如 `*/5 * * * *`）。
+
+每天一次意味着：没有常驻 worker 时，后台任务主要靠访问量带动，见第 7 节。
+
+## 3. 环境变量
+
+在 Vercel 项目的 Environment Variables 里设置。每个变量都要选它属于哪个环境：**生产库、生产桶和生产密钥只放进 Production**，不要勾选 Preview，否则预览部署会读写生产数据。
+
+### 网页（Vercel）
+
+| 变量 | 取值来源 | 备注 |
+|---|---|---|
+| `APP_SECRET` | `openssl rand -hex 32` | 已设置 |
+| `CRON_SECRET` | `openssl rand -hex 32` | 已设置。改动后要重新部署 |
+| `PUBLIC_BASE_URL` | 站点的对外地址，例如 `https://damox.dev` | 不设时用 Vercel 的生产域名。建议显式设置，换域名时只改这一处 |
+| `DATABASE_URL` | 数据库服务商给的**连接池**地址 | 第 4 节 |
+| `S3_ENDPOINT`、`S3_BUCKET`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY` | R2 的端点、桶名、运行时令牌 | 第 5 节。四个要同时设置；只设一部分会被当成配置错误，所有接口请求都会失败 |
+| `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` | GitHub OAuth 应用 | 第 6 节。两个要同时设置，否则同样是配置错误 |
+| `ADMIN_IDENTITIES` | `github:<数字 ID>` | 第 6 节 |
+| `SITE_OPERATOR`、`CONTACT_EMAIL` | 运营主体名称、对外联系邮箱 | 显示在服务条款和隐私说明里，上线前必须填 |
+| `ALERT_WEBHOOK_URL` | 接收告警的 Webhook | 不设时告警只写进日志 |
+| `MONTHLY_BUDGET_USD`、`STORAGE_HARD_CAP_BYTES` | 对象存储的月度预算和存量硬上限 | 不设就不按费用和容量限制。见[上线手册](runbook-launch.md) |
+| `LIMIT_MAX_FILE_BYTES` | 单文件上限 | 没有部署 worker 时要调小，见第 7 节 |
+| `REGISTRATION_OPEN` | `true` | 上线时才设。不设时生产和预发布环境不开放注册 |
+| `SITE_INDEXABLE` | `true` | 上线时才设。不设时整站不允许搜索引擎收录 |
+
+其余的限额、频率限制、有效期都有默认值，按需调整。
+
+### 不要设到线上的
+
+- `TEST_*`、`E2E_*`、`DAMOX_PG_PORT` 等本地开发与测试用的变量。
+- `MIGRATION_DATABASE_URL`：只在执行迁移的那台机器上设置。
+- 指向测试身份服务的 `OIDC_*`。预发布和生产环境只接受 `https://` 的登录地址，本地的测试身份服务接不上来。
+
+### 预览环境
+
+预览部署按预发布环境运行。给 Preview 环境单独配一套数据库、桶和 OAuth 应用；什么都不配的话，预览部署以「未接入」状态运行，可以看页面，不能登录和上传。
+
+## 4. 数据库
+
+要求：PostgreSQL 15 或更高，UTF-8 编码，能创建 `pg_trgm` 扩展（搜索要用）。生产和预发布各用一个库。按时间点恢复的保留期建议不短于 7 天，原因见[恢复手册](runbook-recovery.md)。
+
+### 两个连接地址
+
+| 用途 | 变量 | 用哪种地址 |
+|---|---|---|
+| 应用运行 | `DATABASE_URL` | 连接池地址。函数实例多的时候不会把数据库的连接数占满。每个实例最多开 `DATABASE_POOL_MAX` 个连接，默认 5 |
+| 执行迁移 | `MIGRATION_DATABASE_URL` | **直连**地址。迁移全程持有一把会话级的锁，经过事务级连接池会出错 |
+
+连接串里按服务商的要求带上 TLS 参数（通常是 `?sslmode=require`）。
+
+### 执行迁移
+
+部署不会自动执行迁移。先迁移、再部署需要新结构的代码。在自己的机器上取出要部署的那个提交，然后：
+
+```sh
+npm ci
+export MIGRATION_DATABASE_URL='postgres://<属主用户>:<密码>@<直连主机>/<库名>?sslmode=require'
+npm run db:status     # 看哪些迁移还没有执行
+npm run db:migrate    # 执行
+npm run db:status     # 确认全部显示「已执行」
+```
+
+- 已经执行过的迁移文件不能再改。改了之后 `db:status` 会标出「文件内容与执行时不同」，`db:migrate` 会拒绝继续。要改结构就新增一个迁移文件。
+- `npm run db:rollback` 回滚最近一个迁移。现在只有一个迁移，回滚它等于**删掉所有表**，只能对空库和预发布库使用。生产库出了问题用按时间点恢复，不用回滚。
+
+### 分开迁移账号和应用账号（可选，未演练）
+
+规格要求数据库操作分级授权。代码支持把两者分开：迁移用属主账号，应用用只能读写数据的账号。迁移执行完之后，用属主账号执行：
+
+```sql
+CREATE ROLE damox_app LOGIN PASSWORD '<强密码>';
+GRANT USAGE ON SCHEMA public TO damox_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO damox_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO damox_app;
+-- 以后的迁移新建的表和序列也自动授权。在属主账号的会话里执行，默认权限才会记在属主名下。
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO damox_app;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO damox_app;
+```
+
+然后让 `DATABASE_URL` 使用 `damox_app`。这几条语句在本地库上执行过，语法没有问题；应用用这个受限账号完整运行还没有测过。不做这一步也能运行，只是应用账号的权限比它需要的大。
+
+## 5. 对象存储
+
+建桶、创建令牌、应用跨域规则和生命周期规则、逐项验证，都在 [infra/r2/README.md](../infra/r2/README.md)。做完之后把这四个变量填进 Vercel（以及 worker）：
+
+| 变量 | 取值 |
+|---|---|
+| `S3_ENDPOINT` | `https://<账号 ID>.r2.cloudflarestorage.com` |
+| `S3_BUCKET` | 桶名 |
+| `S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY` | 运行时令牌（Object Read & Write，范围只限这一个桶） |
+
+`S3_REGION` 不用设（默认 `auto`）。跨域规则里的站点来源必须和 `PUBLIC_BASE_URL` 一致，换域名之后要重新应用。
+
+## 6. 登录
+
+### GitHub OAuth 应用
+
+在 GitHub 的 Settings → Developer settings → OAuth Apps 里新建（归组织所有的话在组织的设置里建）：
+
+| 字段 | 填什么 |
+|---|---|
+| Homepage URL | `PUBLIC_BASE_URL` 的值 |
+| Authorization callback URL | `<PUBLIC_BASE_URL>/api/v1/auth/callback/github` |
+
+例如站点地址是 `https://damox.dev` 时，回调地址是 `https://damox.dev/api/v1/auth/callback/github`。域名还没有买时，用 Vercel 分配的地址：`https://damox-dev.vercel.app/api/v1/auth/callback/github`。
+
+创建后把 Client ID 和生成的 Client Secret 填进 `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET`。
+
+- 应用不申请任何权限范围，只读取账号的数字 ID 和登录名，不读取邮箱。
+- 一个 OAuth 应用只有一个回调地址，所以**每套环境建一个应用**。
+- 换域名时，回调地址和 `PUBLIC_BASE_URL` 要一起改，然后重新部署。账号按 GitHub 的数字 ID 识别，换域名不影响已有账号。
+- 预览部署的地址每个分支都不一样，对不上回调地址，所以预览部署默认不能用 GitHub 登录。需要的话给预览环境绑一个固定域名，为它单建一个 OAuth 应用，并在 Preview 环境里设置 `PUBLIC_BASE_URL`。
+
+### 通用 OIDC（可选）
+
+设置 `OIDC_ISSUER`、`OIDC_CLIENT_ID`、`OIDC_CLIENT_SECRET` 三个变量即可接入一个符合 OpenID Connect 的身份服务，回调地址是 `<PUBLIC_BASE_URL>/api/v1/auth/callback/<OIDC_PROVIDER_ID>`（`OIDC_PROVIDER_ID` 默认是 `oidc`）。它可以和 GitHub 同时启用。
+
+### 管理员
+
+管理员用登录身份指定，不用用户名：
+
+```sh
+curl -s https://api.github.com/users/<GitHub 登录名>    # 返回内容里的 id 就是数字 ID
+```
+
+把 `ADMIN_IDENTITIES` 设为 `github:<数字 ID>`，多个用逗号分隔，然后重新部署。名单里的人登录时自动成为管理员；注册关闭期间他们也能完成注册。
+
+- 从名单里去掉某人**不会**撤销他已有的管理员角色。撤销要执行：`npm run -w @damox/api cli -- revoke-admin <用户名>`。
+- 也可以不用名单，等对方注册之后执行 `npm run -w @damox/api cli -- grant-admin <用户名>`。
+- 这两条命令在自己的机器上执行，只需要生产环境的 `DATABASE_URL`（怎样准备运维用的环境变量见[恢复手册](runbook-recovery.md)第 1 节）。操作会记入审计。
+
+### 注册开关
+
+生产和预发布环境默认不开放注册：已有账号照常登录，新身份（管理员名单除外）会被挡住。上线时把 `REGISTRATION_OPEN` 设为 `true`，见[上线手册](runbook-launch.md)。
+
+## 7. 后台任务
+
+后台任务做这些事：校验上传完成的文件（流式读取、计算 SHA-256、检查格式）、清理过期和中止的上传、回收不再被引用的文件、每日对账、预算与积压巡检、按保留期清理旧记录。任务排在数据库里的队列中，带租约、重试和死信，同一个任务同一时间只会有一个执行者。
+
+代码支持两种执行方式，可以只用第一种，也可以两种同时用。
+
+### 方式一：由网页所在的函数顺带处理（默认，不需要额外部署）
+
+- 每次有接口请求（`/api/v1/...`）时，函数在响应发出之后处理一批任务，一轮最多 `JOBS_DRAIN_BUDGET_SECONDS` 秒（默认 240）。
+- 每天一次的定时器再兜底一轮。
+- 上传的人在页面上等待校验时，页面会定时查询状态，这些查询会带动任务执行，所以正常情况下校验在几秒到几分钟内开始。
+
+它的限制：
+
+- **没有访问就没有执行。** 过期上传的清理、回收、预算巡检本来按几分钟到一小时的间隔排定，在没有任何接口请求的时段里，它们要等到下一次请求或者每天那一次定时器。
+- **大文件校验不了。** 一轮只有 240 秒，函数按每秒 16 MiB 的保守速度估算一个文件来不来得及，只领取估算下来能做完的任务。一轮刚开始时这个上限约 3.6 GiB，这一轮里已经做过别的任务的话还会更小。超过上限的文件没有执行者会领取，会一直停在「校验中」；等待超过 30 分钟时会发出「有文件等待校验」的告警。
+- 实际读取速度低于每秒 16 MiB 时，校验会在时间用完时被打断并计一次失败，之后重试；连续失败 8 次后这个文件标记为校验失败，上传的人需要重新上传。
+
+所以**只用方式一时，把单文件上限调小**。建议 2 GiB：
+
+```
+LIMIT_MAX_FILE_BYTES=2147483648
+```
+
+> 待验证：Vercel 函数里从 R2 读取文件的实际速度还没有测过。接入 R2 之后用一个接近上限的真实文件测一次，再决定上限。
+
+### 方式二：常驻的容器 worker
+
+规格要求的方式，开放 8 GiB 的单文件上限需要它。worker 是一个不对外提供服务的常驻进程，只需要能连出去访问数据库和 R2。可以放在任何能运行容器、并且**不会在空闲时把实例缩到零**的平台上。
+
+构建（在仓库根目录）：
+
+```sh
+docker build -f services/jobs/Dockerfile -t damox-jobs .
+```
+
+运行时需要的环境变量：
+
+| 变量 | 说明 |
+|---|---|
+| `DAMOX_ENV` | `production`（或 `staging`）。**必须显式设置**：不在 Vercel 上的进程不设它会被当成本地环境 |
+| `PUBLIC_BASE_URL` | 与网页的取值相同。不设的话，生产环境下进程会因为配置检查不通过而拒绝启动 |
+| `DATABASE_URL` | worker 是常驻进程，用直连地址或连接池地址都可以 |
+| `S3_ENDPOINT`、`S3_BUCKET`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY` | 与网页相同 |
+| `ALERT_WEBHOOK_URL` | 与网页相同 |
+| `MONTHLY_BUDGET_USD`、`STORAGE_HARD_CAP_BYTES`，以及改过的限额和有效期（`LIMIT_*`、`UPLOAD_*`、`BLOB_GC_GRACE_SECONDS` 等） | **必须与网页的取值完全相同。** 预算巡检、对账和清理由领到任务的那个进程按它自己的配置执行，两边不一致时行为取决于谁领到了任务 |
+| `WORKER_CONCURRENCY` 等 | 可选，见 `.env.example` 第十节 |
+
+镜像默认在 8080 端口提供 `GET /healthz` 给平台做健康检查：调度循环正常时返回 200，超过一分钟没有动静返回 503。收到 `SIGTERM` 后 worker 停止领取新任务，把手头的任务放回队列（不计失败次数），最多 25 秒后退出，所以滚动更新和重启是安全的。
+
+部署了 worker 之后，网页这边有两种选择：
+
+- 保持默认。网页的函数继续顺带处理小任务，worker 处理包括大文件在内的所有任务。两边不会重复执行同一个任务。
+- 设置 `JOBS_INLINE=false`。网页的函数不再处理任何任务，定时入口也不再处理，全部交给 worker。这时 worker 停了就没有任何后台处理，要给它的健康检查配上告警。
+
+镜像在持续集成里每次都会构建，并且用它启动容器跑一遍 worker 的进程测试（`services/jobs/test/worker.test.ts`，设置 `WORKER_IMAGE` 时被测对象换成容器）：容器里的 worker 要校验完一个真实上传的文件、通过健康检查、收到 `SIGTERM` 后以 0 退出。基础镜像是 Node 26，与 `.nvmrc` 一致。
+
+> 待验证：还没有部署到任何容器平台，也没有对着托管数据库和 R2 运行过。第一次先在预发布环境运行，观察一次完整的上传校验。
+
+### 怎么选
+
+| 阶段 | 建议 |
+|---|---|
+| 接入初期、内部试用 | 方式一，`LIMIT_MAX_FILE_BYTES` 设为 2 GiB |
+| 公开上线 | 加上 worker；确认大文件校验正常后再把单文件上限调回默认值 |
+
+## 8. 接口独立部署（可选，未验证）
+
+规格里接口的地址是独立的 `api.damox.dev/v1`。代码支持这种形态，但现在没有用，也没有在真实环境里验证过：
+
+- `services/api/src/server.ts` 是独立运行的入口（`npm run -w @damox/api start`，默认端口 8787，路径是 `/v1/...`、`/healthz`、`/readyz`）。**仓库里没有它的 Dockerfile，待补。**
+- 在网页的 Vercel 项目里设置 `API_UPSTREAM_URL=https://api.damox.dev/v1`，网页会把 `/api/v1` 的请求转发过去。浏览器仍然只访问网页的域名，所以登录回调地址、Cookie 和来源校验都不变。
+- 这种形态下网页的函数不处理后台任务，定时入口直接返回「已跳过」，**必须部署 worker**。
+- 接口服务要设置的变量与第 3 节相同，另加 `DAMOX_ENV`、`PUBLIC_BASE_URL`（填网页的地址）和 `TRUST_PROXY=true`（访客地址由网页转发过来）。接口服务不应当能被网页以外的来源直接访问，否则访客地址可以伪造，按地址做的频率限制会失效。
+- 网页这边仍然要设置 `S3_PUBLIC_ENDPOINT`（填 R2 的端点），页面的内容安全策略靠它放行浏览器到对象存储的直传。
+
+## 9. 域名与收录
+
+**域名。** `damox.dev` 还没有购买。在那之前，生产地址是 `https://damox-dev.vercel.app`，上面各处的「站点地址」都填它。买下域名之后：
+
+1. 在 Vercel 项目的 Domains 里添加域名，按提示配置 DNS。
+2. 把 `PUBLIC_BASE_URL` 改成 `https://damox.dev`。
+3. 把 GitHub OAuth 应用的回调地址改成 `https://damox.dev/api/v1/auth/callback/github`。
+4. 用新的来源重新应用 R2 的跨域规则（`SITE_ORIGINS=https://damox.dev sh infra/r2/apply.sh`）。
+5. 重新部署，然后把第 10 节的检查再做一遍，另外核对一次登录、一次上传。
+
+如果同时使用 `www.damox.dev`，在 Vercel 里把它设成跳转到主域名。不跳转而是直接提供服务的话，要把它加进 `ALLOWED_ORIGINS` 和 R2 的跨域规则，否则从那个域名发出的写操作和直传会被拒绝。
+
+**收录。** `SITE_INDEXABLE` 不设置时，`/robots.txt` 禁止抓取整站，页面带 `noindex`，站点地图是空的。真实链路验收通过之前保持这样。打开的步骤在[上线手册](runbook-launch.md)。预览环境永远不要设置它。
+
+## 10. 部署后的检查
+
+每次部署之后执行。把 `BASE` 换成站点地址。
+
+```sh
+BASE=https://<站点地址>
+
+curl -s "$BASE/healthz"
+curl -s "$BASE/api/v1/readyz"
+curl -s "$BASE/api/v1/meta"
+curl -s -o /dev/null -w '%{http_code}\n' "$BASE/api/v1/openapi.json"
+curl -s "$BASE/robots.txt"
+curl -s -o /dev/null -w '%{http_code}\n' "$BASE/api/internal/cron"
+curl -s -H "Authorization: Bearer <CRON_SECRET 的值>" "$BASE/api/internal/cron"
+```
+
+| 检查 | 全部接入后应当看到 | 还没有接入时 |
+|---|---|---|
+| `/healthz` | `{"status":"ok","storage":"configured","database":"ok"}` | `storage`、`database` 为 `not_configured`，状态码仍是 200。`database` 为 `error` 且状态码 503 表示配了数据库但连不上 |
+| `/api/v1/readyz` | 200，`{"status":"ready","checks":{"database":"ok","storage":"ok"}}` | 503，`not_ready`。注意 `storage` 只表示变量配了，不代表令牌有效 |
+| `/api/v1/meta` | `environment` 是 `production`；`features.storageConfigured` 为 `true`；`features.authProviders` 里有 `github`；`features.registrationOpen` 与预期一致 | `authProviders` 为空数组，`storageConfigured` 为 `false` |
+| `/api/v1/openapi.json` | 200 | 200 |
+| `/robots.txt` | 上线前是 `Disallow: /` | 同左 |
+| 定时入口，不带凭证 | 401 | 没有设置 `CRON_SECRET` 时是 503 |
+| 定时入口，带凭证 | 200，`{"ok":true,"result":{…}}`，`result.paused` 为 `false` | 没有数据库时 `result` 为 `null` |
+
+接入全部完成后，再用浏览器走一遍：GitHub 登录 → 新建仓库 → 上传一个文件（看到校验通过）→ 发布 → 退出登录后匿名下载并核对 SHA-256 → 另一个账号搜索并点星。对象存储和签名的专项检查在 [infra/r2/README.md](../infra/r2/README.md) 第 4 节。
+
+日志在 Vercel 项目的 Logs 里。每个接口请求有一行 JSON，字段是 `requestId`、`method`、`route`、`path`、`status`、`durationMs`；响应头 `X-Request-Id` 里是同一个编号，用户报告问题时可以凭它找到对应的日志。日志里的令牌、Cookie 和签名参数会被隐去。

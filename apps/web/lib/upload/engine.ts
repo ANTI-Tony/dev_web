@@ -135,6 +135,8 @@ const RAISE_AFTER_SUCCESSES = 4;
 const DEFAULT_MAX_ATTEMPTS = 6;
 /** 签名剩余有效期少于这个值就重新签发，不拿快过期的地址去传。 */
 const SIGN_MARGIN_MS = 60_000;
+/** 拿到不到这么久的地址不可能已经过期：传失败时接着用，不重新签发。 */
+const SIGN_FRESH_MS = 60_000;
 /** 服务端建议的等待时间超过这个值时不再自动等待，交给用户决定。 */
 const MAX_AUTO_WAIT_SECONDS = 180;
 
@@ -250,6 +252,8 @@ export class UploadTask {
   private readonly confirmed = new Map<number, { sizeBytes: number; etag: string | null }>();
   private readonly inflight = new Map<number, number>();
   private readonly signed = new Map<number, SignedPart>();
+  /** 每个地址是什么时候拿到的（本机时间）。只用来算过去了多久，所以不受本机时钟快慢的影响。 */
+  private readonly signedAt = new Map<number, number>();
   /** 还没有上报给服务端的分片上传次数和其中失败的次数（断网和暂停不算）。 */
   private readonly partStats = { attempts: 0, failures: 0 };
   /** 已经被某个上传通道领走、正在等地址的分片。 */
@@ -759,7 +763,11 @@ export class UploadTask {
       }
       try {
         const parts = await this.callApi(signal, () => this.deps.transport.signParts(this.uploadId!, batch));
-        for (const part of parts) this.signed.set(part.partNumber, part);
+        const receivedAt = this.deps.env.now();
+        for (const part of parts) {
+          this.signed.set(part.partNumber, part);
+          this.signedAt.set(part.partNumber, receivedAt);
+        }
       } finally {
         this.awaitingSignature.delete(partNumber);
       }
@@ -840,6 +848,11 @@ export class UploadTask {
             });
           }
           this.notePartFailure();
+          // 对象存储拒绝过期地址时的答复不带跨域头（Cloudflare R2 就是这样），页面脚本读不到状态码，
+          // 看起来和网络错误一样。上面「快过期就重新签发」靠的是本机时钟，本机时钟慢的时候会把已经过期的
+          // 地址当成还能用。所以这里只要地址不是刚拿到的，就换一个新的再传；刚拿到的接着用，
+          // 免得网络差的时候白白消耗每一片有限的签发次数。
+          if (env.now() - (this.signedAt.get(partNumber) ?? 0) >= SIGN_FRESH_MS) this.signed.delete(partNumber);
         }
         attempt += 1;
         // 签名过期与并发无关；其余的失败（超时、连接被重置、存储侧繁忙）先少开一路。

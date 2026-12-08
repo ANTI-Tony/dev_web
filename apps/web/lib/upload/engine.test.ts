@@ -69,6 +69,12 @@ class FakeBackend implements UploadTransport {
   /** 设置后，每一片的上传会停在这里，直到测试放行。 */
   gate: { wait: Promise<void>; open: () => void } | null = null;
   onPutStart: ((partNumber: number) => void) | null = null;
+  /** 一片传成之后调用。 */
+  onPutEnd: ((partNumber: number) => void) | null = null;
+  /** 对象存储和接口的时钟比本机快多少。正数表示本机的时钟慢了。 */
+  clockAheadMs = 0;
+  /** 过期的地址表现为网络错误而不是 403：Cloudflare R2 对过期地址的答复不带跨域头，页面脚本读不到状态码。 */
+  expiredLooksLikeNetworkError = false;
   verifyResult: 'ok' | { code: string; message: string } = 'ok';
   private counter = 0;
 
@@ -184,7 +190,7 @@ class FakeBackend implements UploadTransport {
       url: `https://storage.test/${uploadId}/${partNumber}?sig=${this.log.sign.length}`,
       method: 'PUT' as const,
       sizeBytes: Math.min(PART, session.sizeBytes - (partNumber - 1) * PART),
-      expiresAt: new Date(this.env.now() + this.signTtlMs).toISOString(),
+      expiresAt: new Date(this.env.now() + this.clockAheadMs + this.signTtlMs).toISOString(),
     }));
   }
 
@@ -226,7 +232,9 @@ class FakeBackend implements UploadTransport {
     this.maxActivePuts = Math.max(this.maxActivePuts, this.activePuts);
     this.onPutStart?.(part.partNumber);
     try {
-      if (Date.parse(part.expiresAt) <= this.env.now()) throw new PartPutError(403, '签名已过期');
+      if (Date.parse(part.expiresAt) <= this.env.now() + this.clockAheadMs) {
+        throw this.expiredLooksLikeNetworkError ? new PartPutError(0, '网络错误') : new PartPutError(403, '签名已过期');
+      }
       const data = new Uint8Array(await body.arrayBuffer());
       options.onProgress(Math.floor(data.length / 2));
       if (this.gate) {
@@ -255,6 +263,7 @@ class FakeBackend implements UploadTransport {
       options.onProgress(data.length);
       const etag = `"etag-${part.partNumber}"`;
       session.parts.set(part.partNumber, { bytes: data, etag, sizeBytes: data.length });
+      this.onPutEnd?.(part.partNumber);
       return { etag: this.returnEtags ? etag : null };
     } finally {
       this.activePuts -= 1;
@@ -509,6 +518,33 @@ test('快过期的签名不会拿去用', async () => {
   assert.equal(h.task.snapshot.phase, 'ready');
   assert.ok(h.backend.log.sign.length >= 2, '应当重新签发过');
   assert.ok(!h.backend.log.put.some((_, index) => index > 3), '没有因为过期而白传');
+});
+
+test('本机时钟慢、过期的地址表现为网络错误时：换一个新地址再传', async () => {
+  const h = harness(8, { partConcurrency: 1 });
+  // 本机的时钟慢了 5 分钟；对象存储像 R2 那样，对过期地址的答复页面脚本读不到。
+  h.backend.clockAheadMs = 5 * 60_000;
+  h.backend.expiredLooksLikeNetworkError = true;
+  // 两片的地址是一起签发的，有效期 15 分钟。第 1 片传完时过去了 16 分钟：
+  // 按本机的时钟第 2 片的地址还剩 4 分钟，实际上已经过期。
+  h.backend.onPutEnd = (partNumber) => {
+    if (partNumber === 1) h.env.time += 16 * 60_000;
+  };
+  await h.task.start();
+  assert.equal(h.task.snapshot.phase, 'ready');
+  assert.equal(h.backend.log.put.filter((partNumber) => partNumber === 2).length, 2, '第 2 片失败一次之后就传成了');
+  assert.deepEqual(h.backend.log.sign, [[1, 2], [2]], '第 2 片重新签发了一次');
+  assert.deepEqual(h.backend.assembled(h.task.snapshot.uploadId!), h.data);
+});
+
+test('刚拿到的地址传失败时接着用，不为每次网络错误重新签发', async () => {
+  const h = harness(8, { partConcurrency: 1 });
+  h.backend.putPlan.set(1, ['network', 'network', 'network', 'ok']);
+  await h.task.start();
+  assert.equal(h.task.snapshot.phase, 'ready');
+  assert.equal(h.backend.log.put.filter((partNumber) => partNumber === 1).length, 4);
+  // 三次重试之间一共只等了 7 秒，地址还是刚拿到的那个。
+  assert.equal(h.backend.log.sign.filter((batch) => batch.includes(1)).length, 1);
 });
 
 test('断网时等待恢复，不消耗重试次数', async () => {

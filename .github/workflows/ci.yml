@@ -1,4 +1,4 @@
-# 持续集成：契约、类型检查、迁移、单元与集成测试、构建、浏览器端到端测试。
+# 持续集成：契约、类型检查、迁移、单元与集成测试、worker 镜像、构建、浏览器端到端测试。
 #
 # 每一步用的都是根目录 package.json 里的脚本，在本机可以原样执行（见 README.md 的「常用命令」）。
 # 依赖的 PostgreSQL 与 S3 兼容服务用 infra/local/docker-compose.yml 启动，和本地 Docker 方式是同一份配置。
@@ -64,6 +64,17 @@ jobs:
 
       - name: 单元与集成测试
         run: npm test
+
+      - name: worker 镜像：构建
+        run: docker build -f services/jobs/Dockerfile -t damox-jobs:ci .
+
+      # 同一条 worker 进程测试，被测对象换成刚构建的镜像：容器里的 worker 要校验完一个真实上传的文件、
+      # 通过健康检查，并在收到 SIGTERM 后正常退出。
+      - name: worker 镜像：在容器里完成一次真实的校验任务
+        working-directory: services/jobs
+        env:
+          WORKER_IMAGE: damox-jobs:ci
+        run: node ../../scripts/run-tests.mjs test/worker.test.ts
 
       - name: 构建网页
         run: npm run build

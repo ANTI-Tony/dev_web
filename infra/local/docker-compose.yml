@@ -1,0 +1,107 @@
+# 本地依赖（Docker 版）：PostgreSQL 15 + S3 兼容服务（MinIO）+ 一次性的初始化容器。
+#
+# 与 scripts/local-stack.sh 二选一。两者的端口、账号、库名、桶名完全相同，
+# npm run dev、npm test、npm run test:e2e 不需要改任何配置：
+#
+#   PostgreSQL  postgres://damox@127.0.0.1:54329/{damox_dev,damox_test,damox_e2e}   免密码，只监听本机
+#   S3 兼容服务 http://127.0.0.1:9100   访问密钥 damoxlocal / damoxlocal-secret-key   区域 us-east-1
+#               桶 damox-dev、damox-test、damox-e2e
+#
+# 用法（在仓库根目录）：
+#
+#   docker compose -f infra/local/docker-compose.yml up -d          # 启动
+#   docker compose -f infra/local/docker-compose.yml logs init      # 看建桶与跨域检查的结果
+#   docker compose -f infra/local/docker-compose.yml down           # 停止，数据留在卷里
+#   docker compose -f infra/local/docker-compose.yml down -v        # 停止并清空数据
+#
+# 可以用当前 shell 的环境变量改端口、密钥与允许直传的来源：
+#   DAMOX_PG_PORT、DAMOX_S3_PORT、DAMOX_S3_ACCESS_KEY_ID、DAMOX_S3_SECRET_ACCESS_KEY、DAMOX_CORS_ORIGINS
+# 改了端口或密钥，运行 npm 命令时也要相应设置 DAMOX_PG_PORT、TEST_DATABASE_URL、TEST_S3_*（见 .env.example 第十一节）。
+#
+# 只用于本地开发与持续集成：数据库免密码、关掉了落盘同步，不要照这份配置部署到任何能被外部访问的机器上。
+name: damox-local
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_USER: damox
+      POSTGRES_DB: damox_dev
+      # 与 local-stack.sh 的 initdb --auth=trust 一致。端口只映射到 127.0.0.1。
+      POSTGRES_HOST_AUTH_METHOD: trust
+    # 本地数据可以随时重建，关掉落盘同步换取速度（与 local-stack.sh 相同）。
+    command:
+      - postgres
+      - -c
+      - fsync=off
+      - -c
+      - synchronous_commit=off
+      - -c
+      - full_page_writes=off
+      - -c
+      - min_wal_size=32MB
+      - -c
+      - max_wal_size=64MB
+      - -c
+      - max_connections=120
+    ports:
+      - "127.0.0.1:${DAMOX_PG_PORT:-54329}:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      # 首次初始化时创建 damox_test 与 damox_e2e。
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # 经 TCP 连到最后创建的那个库：初始化脚本全部跑完、正式的服务进程起来之后才会成功。
+      test: ["CMD-SHELL", "psql -h 127.0.0.1 -U damox -d damox_e2e -Atc 'select 1' >/dev/null"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+      start_period: 5s
+
+  minio:
+    # MinIO 官方镜像（docker.io/minio/minio、quay.io/minio/minio）已经不再公开分发，2026-12 核对时匿名拉取返回 401。
+    # 这里用 Bitnami 归档仓库里固定版本的镜像（amd64 与 arm64），并且不走它自带的启动脚本、直接运行其中的 minio，
+    # 启动方式与 scripts/local-stack.sh 里的本机 minio 相同。归档仓库不再更新，所以只用于本地开发与持续集成。
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r5
+    entrypoint: ["minio"]
+    command: ["server", "/bitnami/minio/data", "--address", ":9000", "--quiet"]
+    environment:
+      MINIO_ROOT_USER: ${DAMOX_S3_ACCESS_KEY_ID:-damoxlocal}
+      MINIO_ROOT_PASSWORD: ${DAMOX_S3_SECRET_ACCESS_KEY:-damoxlocal-secret-key}
+      MINIO_BROWSER: "off"
+      # 允许浏览器直传分片的来源（跨域设置在 MinIO 里是服务端的全局配置，不按桶）。
+      # 默认是 npm run dev 与端到端测试的地址；换了网页端口要相应修改，设为 * 则不限来源。
+      MINIO_API_CORS_ALLOW_ORIGIN: ${DAMOX_CORS_ORIGINS:-http://localhost:3000,http://localhost:3210}
+    ports:
+      - "127.0.0.1:${DAMOX_S3_PORT:-9100}:9000"
+    volumes:
+      - minio-data:/bitnami/minio/data
+    healthcheck:
+      # 镜像里不一定有 curl：用 bash 自带的 /dev/tcp 探测端口。真正的就绪检查由 init 容器完成。
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9000"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+      start_period: 2s
+
+  # 一次性：建三个桶（已存在就跳过）并核对跨域设置，然后退出。重复执行是安全的。
+  init:
+    image: curlimages/curl:8.23.0
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY_ID: ${DAMOX_S3_ACCESS_KEY_ID:-damoxlocal}
+      S3_SECRET_ACCESS_KEY: ${DAMOX_S3_SECRET_ACCESS_KEY:-damoxlocal-secret-key}
+      S3_REGION: us-east-1
+      S3_BUCKETS: damox-dev damox-test damox-e2e
+      CORS_ORIGINS: ${DAMOX_CORS_ORIGINS:-http://localhost:3000,http://localhost:3210}
+    volumes:
+      - ./init-s3.sh:/init-s3.sh:ro
+    entrypoint: ["/bin/sh", "/init-s3.sh"]
+    restart: "no"
+
+volumes:
+  pg-data:
+  minio-data:

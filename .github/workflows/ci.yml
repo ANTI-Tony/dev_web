@@ -1,0 +1,90 @@
+# 持续集成：契约、类型检查、迁移、单元与集成测试、构建、浏览器端到端测试。
+#
+# 每一步用的都是根目录 package.json 里的脚本，在本机可以原样执行（见 README.md 的「常用命令」）。
+# 依赖的 PostgreSQL 与 S3 兼容服务用 infra/local/docker-compose.yml 启动，和本地 Docker 方式是同一份配置。
+# 不跑大权重用例（E2E_LARGE=1）：它需要约 2.5 GiB 磁盘和外网下载，留给上线前在预发布环境手工执行。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# 只需要读代码。不使用任何密钥，也不写回仓库。
+permissions:
+  contents: read
+
+# 同一个分支或拉取请求有新的提交时，取消还在跑的旧一轮。
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: 检查与测试
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: 取出代码
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: 安装 Node（版本取自 .nvmrc）
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 契约：重新生成后与仓库里的文件没有差异
+        run: npm run contracts:check
+
+      - name: 类型检查（全部工作区）
+        run: npm run typecheck
+
+      - name: 启动 PostgreSQL 15 与 S3 兼容服务
+        run: |
+          docker compose -f infra/local/docker-compose.yml up -d --wait postgres minio
+          docker compose -f infra/local/docker-compose.yml run --rm init
+
+      - name: 数据库迁移：执行、回滚、再执行
+        env:
+          DATABASE_URL: postgres://damox@127.0.0.1:54329/damox_dev
+        run: |
+          npm run db:migrate
+          npm run db:rollback
+          npm run db:migrate
+          npm run db:status
+
+      - name: 单元与集成测试
+        run: npm test
+
+      - name: 构建网页
+        run: npm run build
+
+      - name: 安装端到端测试用的浏览器
+        run: npx playwright install --with-deps chromium
+
+      - name: 浏览器端到端测试
+        env:
+          E2E_BROWSER_CHANNEL: bundled
+        run: npm run test:e2e
+
+      - name: 失败时输出依赖服务的日志
+        if: failure()
+        run: docker compose -f infra/local/docker-compose.yml logs --no-color --tail 200
+
+      - name: 失败时上传端到端测试的产物
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-test-results
+          path: tests/e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 7

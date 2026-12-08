@@ -5,9 +5,9 @@
 > **现状（2026-12-08）**
 >
 > - Vercel 项目 `damox-dev` 已经连接 GitHub 仓库（生产分支 `main`，推送即发布）并且已经部署，线上地址是 <https://damox-dev.vercel.app>。生产环境里设置了 `APP_SECRET` 和 `CRON_SECRET`。
-> - 数据库、对象存储、GitHub 登录都还没有接入；域名 `damox.dev` 还没有购买，所以线上地址是 Vercel 分配的。
-> - 站点现在以「未接入」状态运行：页面可以打开，会如实说明哪一部分还没有接入，`/healthz` 返回 `not_configured`。接下来一项一项接。
-> - 本文第 2 节的项目设置、第 10 节表格里「还没有接入时」一列，是在线上核对过的。第 4 到 9 节凡是需要云端凭证的步骤都**没有实际执行过**；第一次执行时，把结果记进 [acceptance.md](acceptance.md) 的待验证项。
+> - **数据库已经接入**：Neon 的免费档，经 Vercel 的集成创建，只连接到 Production 环境，迁移已经执行。线上的 `/api/v1/readyz` 显示 `database: ok`，仓库列表接口返回空列表。它的限制和上线前要做的事在第 4 节。
+> - 对象存储、GitHub 登录还没有接入；域名 `damox.dev` 还没有购买，所以线上地址是 Vercel 分配的。站点可以浏览，但还不能登录、上传和下载，页面会如实说明哪一部分没有接入。
+> - 本文第 2 节的项目设置、第 4 节「现在用的库」、第 10 节表格里「还没有接入时」一列，是在线上核对过的。第 5 到 9 节凡是需要云端凭证的步骤都**没有实际执行过**；第一次执行时，把结果记进 [acceptance.md](acceptance.md) 的待验证项。
 
 环境变量的完整清单、默认值和含义在 [.env.example](../.env.example)，本文只说每个变量在部署时从哪里来、设在哪里。
 
@@ -16,8 +16,9 @@
 | 部件 | 放在哪里 | 说明 |
 |---|---|---|
 | 网页 + 接口 | Vercel（一个项目） | 接口默认挂在网页同源的 `/api/v1` 下，与网页在同一个函数里运行，不需要单独部署 |
-| 数据库 | 托管 PostgreSQL 15 或更高 | 需要 `pg_trgm` 扩展、连接池、按时间点恢复 |
+| 数据库 | 托管 PostgreSQL 15 或更高（现在是 Neon 上的 18） | 需要 `pg_trgm` 扩展、连接池、按时间点恢复 |
 | 文件 | Cloudflare R2 私有桶 | 浏览器凭预签名地址直传和下载，文件内容不经过 Vercel |
+| 文件的备份 | 另一个私有桶，另一套令牌 | 由 worker 每小时复制，凭证不放在 Vercel 上。见第 5 节 |
 | 登录 | GitHub OAuth 应用 | 也支持任何符合 OpenID Connect 的身份服务 |
 | 后台任务 | 网页所在的函数顺带处理，和/或一个常驻的容器 worker | 见第 7 节。大文件校验需要 worker |
 
@@ -75,7 +76,7 @@
 | `APP_SECRET` | `openssl rand -hex 32` | 已设置 |
 | `CRON_SECRET` | `openssl rand -hex 32` | 已设置。改动后要重新部署 |
 | `PUBLIC_BASE_URL` | 站点的对外地址，例如 `https://damox.dev` | 不设时用 Vercel 的生产域名。建议显式设置，换域名时只改这一处 |
-| `DATABASE_URL` | 数据库服务商给的**连接池**地址 | 第 4 节 |
+| `DATABASE_URL` | 数据库服务商给的**连接池**地址 | 已设置（Neon 集成写入，只在 Production）。第 4 节 |
 | `S3_ENDPOINT`、`S3_BUCKET`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY` | R2 的端点、桶名、运行时令牌 | 第 5 节。四个要同时设置；只设一部分会被当成配置错误，所有接口请求都会失败 |
 | `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET` | GitHub OAuth 应用 | 第 6 节。两个要同时设置，否则同样是配置错误 |
 | `ADMIN_IDENTITIES` | `github:<数字 ID>` | 第 6 节 |
@@ -92,6 +93,7 @@
 
 - `TEST_*`、`E2E_*`、`DAMOX_PG_PORT` 等本地开发与测试用的变量。
 - `MIGRATION_DATABASE_URL`：只在执行迁移的那台机器上设置。
+- `BACKUP_S3_*`：对象备份的凭证只放在 worker 或运维用的机器上（第 5 节）。网页的函数不执行备份，拿到它反而让一处泄露同时危及两份数据。
 - 指向测试身份服务的 `OIDC_*`。预发布和生产环境只接受 `https://` 的登录地址，本地的测试身份服务接不上来。
 
 ### 预览环境
@@ -100,7 +102,50 @@
 
 ## 4. 数据库
 
-要求：PostgreSQL 15 或更高，UTF-8 编码，能创建 `pg_trgm` 扩展（搜索要用）。生产和预发布各用一个库。按时间点恢复的保留期建议不短于 7 天，原因见[恢复手册](runbook-recovery.md)。
+要求：PostgreSQL 15 或更高，UTF-8 编码，能创建 `pg_trgm` 扩展（搜索要用）。生产和预发布各用一个库。按时间点恢复的保留期建议不短于 7 天，原因见[恢复手册](runbook-recovery.md)。持续集成在 15 和 18 两个大版本上各跑一遍全部测试。
+
+### 现在用的库：Neon（免费档）
+
+2026-12-08 经 Vercel 的集成创建，只连接到 Production 环境：
+
+```sh
+npx vercel integration accept-terms neon        # 接受 Neon 的条款，把集成装到账号上（一次）
+npx vercel integration add neon --name damox-dev-db \
+  --meta region=iad1 --meta auth=false --billing-plan free_v3 \
+  -e production --no-env-pull
+```
+
+| 项目 | 取值 |
+|---|---|
+| 资源 | `damox-dev-db`，在 Vercel 项目的 Storage 页里可以打开 Neon 的控制台 |
+| 地区 | 美国东部（`iad1`），和函数在同一个地区 |
+| 版本 | PostgreSQL 18；`pg_trgm` 由第一个迁移创建 |
+| 连接到 | 只有 Production。预览部署读不到它，仍然以「未接入」运行 |
+| 迁移 | `0001_init`、`0002_metric_counters`、`0003_blob_backup` 已执行 |
+
+集成往 Production 环境里写了一批变量。**程序只读其中的 `DATABASE_URL`**（连接池地址）；执行迁移用 `DATABASE_URL_UNPOOLED` 的值（直连地址）。其余的不用管，也不要删（它们由集成管理）：
+
+- `PG*`、`POSTGRES_*`：同一个库的其他写法。
+- `NEON_DATA_API_URL`：Neon 自带的一个 HTTP 数据接口。不带令牌访问返回 401；库里没有给它用的角色，也没有对任何表授权。本站不用它，保持不配置它的登录即可。
+- `AWS_*`：Neon 自带的对象存储的凭证。本站**没有使用**：规格要求 Cloudflare R2；而且在免费档上它和数据库共用每月 5 GB 的流量额度，下载几个权重文件就会用完，用完之后数据库也被暂停。
+
+把连接串取到运维用的机器上（文件里是生产库的密码，用完删除，不要放进仓库目录）：
+
+```sh
+npx vercel env pull /安全的位置/.env.production --environment=production
+```
+
+**免费档的限制**（[Neon 的套餐说明](https://neon.com/docs/introduction/plans)、[恢复窗口](https://neon.com/docs/introduction/history-window)、[空闲暂停](https://neon.com/docs/introduction/scale-to-zero)，2026-12 查阅；以它的页面为准）：
+
+| 限制 | 对本站意味着什么 |
+|---|---|
+| 按时间点恢复最多回到 6 小时以前 | 达不到 7 天的要求。公开上线前换档位，并把恢复窗口设到 7 天以上 |
+| 空闲 5 分钟后暂停，下一个请求把它唤醒（免费档不能关闭） | 安静一阵之后的第一个请求会慢一些 |
+| 每月 100 个计算单元小时，用完后数据库暂停到下个计费周期 | 最小规格一直醒着，一个月大约要 180 个。**不要让外部的可用性监控每隔几分钟访问会查数据库的地址**（`/healthz`、`/api/v1/readyz` 和各个页面）；只想看函数是否存活时访问 `/api/v1/healthz`，它不碰数据库 |
+| 每月 5 GB 对外流量，用完后数据库暂停 | 接口返回的 JSON 很小，正常使用远低于这个数；`pg_dump` 也算在里面 |
+| 存储 1 GB，满了之后写入失败 | 本站的表里只有元数据，权重不进数据库；仍然要在「运行状态」之外留意 Neon 控制台里的用量 |
+
+这一档适合把链路接通、做验收。**开放注册之前换成付费档**（[上线手册](runbook-launch.md)第 2 节的清单里有这一条）。
 
 ### 两个连接地址
 
@@ -109,7 +154,7 @@
 | 应用运行 | `DATABASE_URL` | 连接池地址。函数实例多的时候不会把数据库的连接数占满。每个实例最多开 `DATABASE_POOL_MAX` 个连接，默认 5 |
 | 执行迁移 | `MIGRATION_DATABASE_URL` | **直连**地址。迁移全程持有一把会话级的锁，经过事务级连接池会出错 |
 
-连接串里按服务商的要求带上 TLS 参数（通常是 `?sslmode=require`）。
+连接串里按服务商的要求带上 TLS 参数（通常是 `?sslmode=require`）。程序把 `sslmode=require`、`prefer`、`verify-ca` 一律按 `verify-full` 处理：校验证书链和主机名。数据库的证书不是公共机构签发的话，连接会失败，这时要在连接串里按驱动的写法另行指定，不要关掉校验。
 
 ### 执行迁移
 
@@ -117,7 +162,7 @@
 
 ```sh
 npm ci
-export MIGRATION_DATABASE_URL='postgres://<属主用户>:<密码>@<直连主机>/<库名>?sslmode=require'
+export MIGRATION_DATABASE_URL='postgres://<属主用户>:<密码>@<直连主机>/<库名>?sslmode=require'   # Neon：DATABASE_URL_UNPOOLED 的值
 npm run db:status     # 看哪些迁移还没有执行
 npm run db:migrate    # 执行
 npm run db:status     # 确认全部显示「已执行」
@@ -153,6 +198,26 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO da
 | `S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY` | 运行时令牌（Object Read & Write，范围只限这一个桶） |
 
 `S3_REGION` 不用设（默认 `auto`）。跨域规则里的站点来源必须和 `PUBLIC_BASE_URL` 一致，换域名之后要重新应用。
+
+### 备份桶
+
+规格要求有一份权限独立的对象备份。做法、命令和演练在[恢复手册](runbook-recovery.md)第 3.5 节，这里只说部署时要做的：
+
+1. 另建一个私有桶（最好在另一个 Cloudflare 账号下），不配置跨域规则和生命周期规则。
+2. 建一个只对这个桶有效的 Object Read & Write 令牌。
+3. 把下面四个变量设到 **worker** 上，不要设到 Vercel：
+
+| 变量 | 取值 |
+|---|---|
+| `BACKUP_S3_ENDPOINT` | `https://<备份桶所在账号的 ID>.r2.cloudflarestorage.com` |
+| `BACKUP_S3_BUCKET` | 备份桶的名字。不能和 `S3_BUCKET` 是同一个桶 |
+| `BACKUP_S3_ACCESS_KEY_ID`、`BACKUP_S3_SECRET_ACCESS_KEY` | 备份桶的令牌。和运行时令牌相同时，生产和预发布环境的进程拒绝启动 |
+
+可选的 `BACKUP_S3_REGION`、`BACKUP_S3_KEY_PREFIX`、`BACKUP_RETENTION_DAYS` 见 `.env.example`。
+
+备份任务每小时排一次，只有配置了这四个变量的执行者才会排、才会领；网页的函数既不排也不领。所以**只用第 7 节的方式一、没有 worker 时没有自动备份**，要在一台有整套变量的机器上定时执行 `npm run -w @damox/jobs cli -- backup run`。
+
+> 待验证：备份还没有对着真实的 R2 跑过（两个桶、两套令牌）。本机的演练记录在[恢复手册](runbook-recovery.md)第 3.4 节末尾。
 
 ## 6. 登录
 
@@ -198,7 +263,7 @@ curl -s https://api.github.com/users/<GitHub 登录名>    # 返回内容里的 
 
 ## 7. 后台任务
 
-后台任务做这些事：校验上传完成的文件（流式读取、计算 SHA-256、检查格式）、清理过期和中止的上传、回收不再被引用的文件、每日对账、预算与积压巡检、按保留期清理旧记录。任务排在数据库里的队列中，带租约、重试和死信，同一个任务同一时间只会有一个执行者。
+后台任务做这些事：校验上传完成的文件（流式读取、计算 SHA-256、检查格式）、清理过期和中止的上传、回收不再被引用的文件、每日对账、预算与积压巡检、按保留期清理旧记录，以及（配置了备份桶的 worker 上）每小时一轮的对象备份。任务排在数据库里的队列中，带租约、重试和死信，同一个任务同一时间只会有一个执行者。
 
 代码支持两种执行方式，可以只用第一种，也可以两种同时用。
 
@@ -241,6 +306,7 @@ docker build -f services/jobs/Dockerfile -t damox-jobs .
 | `DATABASE_URL` | worker 是常驻进程，用直连地址或连接池地址都可以 |
 | `S3_ENDPOINT`、`S3_BUCKET`、`S3_ACCESS_KEY_ID`、`S3_SECRET_ACCESS_KEY` | 与网页相同 |
 | `ALERT_WEBHOOK_URL` | 与网页相同 |
+| `BACKUP_S3_ENDPOINT`、`BACKUP_S3_BUCKET`、`BACKUP_S3_ACCESS_KEY_ID`、`BACKUP_S3_SECRET_ACCESS_KEY` | 对象备份，第 5 节。只设在 worker 上。没有这些变量的 worker 不排也不领备份任务，其余任务照常处理 |
 | `MONTHLY_BUDGET_USD`、`STORAGE_HARD_CAP_BYTES`，以及改过的限额和有效期（`LIMIT_*`、`UPLOAD_*`、`BLOB_GC_GRACE_SECONDS` 等） | **必须与网页的取值完全相同。** 预算巡检、对账和清理由领到任务的那个进程按它自己的配置执行，两边不一致时行为取决于谁领到了任务 |
 | `WORKER_CONCURRENCY` 等 | 可选，见 `.env.example` 第十节 |
 

@@ -23,6 +23,12 @@ export interface StorageConfig {
   keyPrefix: string;
 }
 
+/** 对象备份的去处：另一个桶，用另一套凭证。 */
+export interface BackupConfig extends StorageConfig {
+  /** 主桶里的对象删除之后，备份里的副本再留多少天。应当不短于数据库按时间点恢复能回到的最早时间。 */
+  retentionDays: number;
+}
+
 export interface GithubAuthConfig {
   clientId: string;
   clientSecret: string;
@@ -55,6 +61,8 @@ export interface Config {
   appSecret: string;
   database: { url: string | null; poolMax: number };
   storage: StorageConfig | null;
+  /** 对象备份。只在执行备份的地方设置（worker 或运维用的机器），网页函数不需要、也不应该拿到这套凭证。 */
+  backup: BackupConfig | null;
   auth: {
     registrationOpen: boolean;
     github: GithubAuthConfig | null;
@@ -214,6 +222,44 @@ function loadStorage(env: Env): StorageConfig | null {
   };
 }
 
+function loadBackup(env: Env, environment: Environment, storage: StorageConfig | null, warnings: string[]): BackupConfig | null {
+  const endpoint = text(env, 'BACKUP_S3_ENDPOINT');
+  const bucket = text(env, 'BACKUP_S3_BUCKET');
+  const accessKeyId = text(env, 'BACKUP_S3_ACCESS_KEY_ID');
+  const secretAccessKey = text(env, 'BACKUP_S3_SECRET_ACCESS_KEY');
+  const provided = [endpoint, bucket, accessKeyId, secretAccessKey].filter(Boolean).length;
+  if (provided === 0) return null;
+  if (provided < 4) {
+    throw new ConfigError(
+      '对象备份需要同时设置 BACKUP_S3_ENDPOINT、BACKUP_S3_BUCKET、BACKUP_S3_ACCESS_KEY_ID 和 BACKUP_S3_SECRET_ACCESS_KEY',
+    );
+  }
+  const prefix = (text(env, 'BACKUP_S3_KEY_PREFIX') ?? '').replace(/^\/+|\/+$/g, '');
+  const backup: BackupConfig = {
+    endpoint: trimSlash(endpoint!),
+    publicEndpoint: trimSlash(endpoint!),
+    region: text(env, 'BACKUP_S3_REGION') ?? 'auto',
+    bucket: bucket!,
+    accessKeyId: accessKeyId!,
+    secretAccessKey: secretAccessKey!,
+    keyPrefix: prefix ? `${prefix}/` : '',
+    retentionDays: integer(env, 'BACKUP_RETENTION_DAYS', 35),
+  };
+  if (backup.retentionDays < 1) throw new ConfigError('BACKUP_RETENTION_DAYS 至少为 1');
+  if (storage) {
+    // 备份放在主桶的同一个位置等于没有备份：一次误删或者一个泄露的密钥会同时毁掉两份。
+    if (storage.endpoint === backup.endpoint && storage.bucket === backup.bucket) {
+      throw new ConfigError('BACKUP_S3_BUCKET 不能和 S3_BUCKET 是同一个桶');
+    }
+    if (storage.accessKeyId === backup.accessKeyId) {
+      const message = '备份桶和主桶用的是同一个访问密钥：备份应当使用只对备份桶有效的单独密钥（BACKUP_S3_ACCESS_KEY_ID）。';
+      if (environment === 'staging' || environment === 'production') throw new ConfigError(message);
+      warnings.push(message);
+    }
+  }
+  return backup;
+}
+
 export function loadConfig(env: Env = process.env): Config {
   const warnings: string[] = [];
   const environment = resolveEnvironment(env);
@@ -246,6 +292,7 @@ export function loadConfig(env: Env = process.env): Config {
 
   const storage = loadStorage(env);
   if (!storage) warnings.push('未设置对象存储（S3_*）：上传和下载接口会返回 503。');
+  const backup = loadBackup(env, environment, storage, warnings);
 
   const githubId = text(env, 'GITHUB_CLIENT_ID');
   const githubSecret = text(env, 'GITHUB_CLIENT_SECRET');
@@ -325,6 +372,7 @@ export function loadConfig(env: Env = process.env): Config {
     appSecret,
     database: { url: databaseUrl, poolMax: integer(env, 'DATABASE_POOL_MAX', 5) },
     storage,
+    backup,
     auth: {
       registrationOpen: flag(env, 'REGISTRATION_OPEN', environment === 'local' || environment === 'test'),
       github,

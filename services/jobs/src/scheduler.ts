@@ -14,6 +14,10 @@ export interface ScheduleEntry {
   /** 每个周期里的起始偏移（秒）。每日任务用它定在 UTC 的某个钟点。 */
   offsetSeconds?: number;
   maxAttempts?: number;
+  /** 只在配置了备份桶的执行者上排。 */
+  needsBackup?: boolean;
+  /** 任务的大小提示。无服务器环境只领取它在时限内处理得了的任务，给一个极大值就只有常驻的 worker 会领。 */
+  sizeHint?: number;
 }
 
 export const SCHEDULE: readonly ScheduleEntry[] = [
@@ -29,6 +33,8 @@ export const SCHEDULE: readonly ScheduleEntry[] = [
   { kind: 'reconcile_storage', everySeconds: 86_400, offsetSeconds: 19 * 3600, maxAttempts: 3 },
   // 每日按保留期清理：UTC 20:00。
   { kind: 'maintenance', everySeconds: 86_400, offsetSeconds: 20 * 3600, maxAttempts: 3 },
+  // 对象备份：每小时把新通过校验的内容复制到备份桶。只有拿着备份凭证的执行者才排、才领。
+  { kind: 'backup_blobs', everySeconds: 3600, maxAttempts: 3, needsBackup: true, sizeHint: Number.MAX_SAFE_INTEGER },
 ];
 
 export function slotOf(entry: ScheduleEntry, now: Date): number {
@@ -41,10 +47,12 @@ export async function enqueueDue(ctx: AppContext, schedule: readonly ScheduleEnt
   let created = 0;
   for (const entry of schedule) {
     if (!ctx.store && STORAGE_JOB_KINDS.has(entry.kind)) continue;
+    if (entry.needsBackup && !ctx.config.backup) continue;
     const inserted = await enqueue(ctx.db, now, {
       kind: entry.kind,
       dedupeKey: `cron:${entry.kind}:${slotOf(entry, now)}`,
       maxAttempts: entry.maxAttempts,
+      sizeHint: entry.sizeHint,
     });
     if (inserted) created += 1;
   }

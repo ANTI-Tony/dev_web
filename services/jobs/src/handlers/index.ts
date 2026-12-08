@@ -1,5 +1,6 @@
 /** 任务种类与处理器的对应表。 */
 import { sendAlert, type Alert } from '../alerts';
+import { backupBlobsJob } from '../backup';
 import { cleanupUploadJob, expireUploadsJob, recoverUploadsJob } from './cleanup';
 import { gcBlobsJob } from './gc';
 import { maintenanceJob } from './maintenance';
@@ -35,6 +36,7 @@ export const jobDefinitions: Record<string, JobDefinition> = {
   reconcile_storage: reconcileStorageJob,
   watch: watchJob,
   maintenance: maintenanceJob,
+  backup_blobs: backupBlobsJob,
   alert: alertJob,
 };
 
@@ -45,7 +47,11 @@ export const STORAGE_JOB_KINDS = new Set([
   'gc_blobs',
   'recover_uploads',
   'reconcile_storage',
+  'backup_blobs',
 ]);
+
+/** 需要备份桶的凭证才能执行的任务：没有配置备份的执行者既不排也不领。 */
+export const BACKUP_JOB_KINDS = ['backup_blobs'];
 
 export { Interrupted, PermanentError } from './types';
 export type { JobDefinition, JobHandler, JobTools } from './types';

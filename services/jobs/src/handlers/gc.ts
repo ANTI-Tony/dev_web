@@ -56,7 +56,7 @@ export async function gcBlobs(
         // 不应该出现：孤立的内容不会被重新引用。保险起见宁可不删：撤销回收、把占用记回去、留下记录。
         await tx
           .updateTable('blobs')
-          .set({ orphaned_at: null, purge_after: null, deleting_at: null })
+          .set({ orphaned_at: null, purge_after: null, deleting_at: null, purge_expedited: false })
           .where('id', '=', blob.id)
           .execute();
         await applyQuota(tx, now, blob.owner_id, {

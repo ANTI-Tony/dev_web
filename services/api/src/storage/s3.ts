@@ -107,6 +107,8 @@ export interface ObjectStore {
     options?: { after?: number; limit?: number },
   ): Promise<{ parts: StoredPart[]; nextAfter: number | null }>;
   listAllParts(key: string, uploadId: string): Promise<StoredPart[]>;
+  /** 服务端自己上传一个分片（备份与恢复用；浏览器走预签名地址）。返回 ETag。 */
+  uploadPart(key: string, uploadId: string, partNumber: number, body: Uint8Array): Promise<string>;
   completeMultipartUpload(key: string, uploadId: string, parts: Array<{ partNumber: number; etag: string }>): Promise<void>;
   abortMultipartUpload(key: string, uploadId: string): Promise<void>;
   headObject(key: string): Promise<{ sizeBytes: number; etag: string } | null>;
@@ -311,6 +313,19 @@ export class S3ObjectStore implements ObjectStore {
       now: input.now,
       credentials: this.credentials,
     });
+  }
+
+  async uploadPart(key: string, uploadId: string, partNumber: number, body: Uint8Array): Promise<string> {
+    const response = await this.request('UploadPart', {
+      method: 'PUT',
+      key,
+      query: { partNumber: String(partNumber), uploadId },
+      body,
+    });
+    await response.arrayBuffer();
+    const etag = response.headers.get('etag');
+    if (!etag) throw new StorageError(response.status, 'MalformedResponse', '上传分片的响应里没有 ETag');
+    return etag;
   }
 
   async listParts(

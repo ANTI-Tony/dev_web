@@ -582,6 +582,9 @@ function StatsView({ stats }: { stats: OpsStats }) {
   const partAlert =
     uploads.partAttemptsLast24h >= OPS_ALERT_THRESHOLDS.partFailureMinAttempts &&
     (uploads.partFailureRate ?? 0) >= OPS_ALERT_THRESHOLDS.partFailureRate;
+  const backup = storage.backup;
+  // 备份启用过之后，有内容超过一天还没有进备份才算落后；没有启用过只如实写出来。
+  const backupAlert = backup.lastRunAt !== null && (backup.oldestPendingSeconds ?? 0) > OPS_ALERT_THRESHOLDS.backupLagSeconds;
   const budgetShare = cost.budgetUsd ? cost.estimatedUsd / cost.budgetUsd : null;
   const capShare = storage.hardCapBytes ? (storage.liveBytes + storage.reservedBytes) / storage.hardCapBytes : null;
   return (
@@ -613,7 +616,7 @@ function StatsView({ stats }: { stats: OpsStats }) {
             ) : null}
           </dd>
         </StatCard>
-        <StatCard title="存储" alert={storage.uploadsPaused || (capShare !== null && capShare >= 0.8)}>
+        <StatCard title="存储" alert={storage.uploadsPaused || backupAlert || (capShare !== null && capShare >= 0.8)}>
           <dt>已验证的文件</dt>
           <dd>{formatBytes(storage.liveBytes)}</dd>
           <dt>上传中预留</dt>
@@ -623,6 +626,16 @@ function StatsView({ stats }: { stats: OpsStats }) {
           <dt>硬上限</dt>
           <dd>
             {storage.hardCapBytes ? `${formatBytes(storage.hardCapBytes)}（已用 ${Math.round((capShare ?? 0) * 100)}%）` : '未设置'}
+          </dd>
+          <dt>对象备份</dt>
+          <dd data-testid="stat-backup">
+            {backup.lastRunAt === null
+              ? '没有运行过'
+              : `最近一轮 ${formatDateTime(backup.lastRunAt)}；${
+                  backup.pendingObjects > 0
+                    ? `还有 ${formatCount(backup.pendingObjects)} 个文件（${formatBytes(backup.pendingBytes)}）没有备份`
+                    : '全部已备份'
+                }`}
           </dd>
         </StatCard>
         <StatCard
@@ -693,7 +706,7 @@ function StatsView({ stats }: { stats: OpsStats }) {
         </StatCard>
       </div>
       <p className="meta">
-        预算用到 80% 时通知负责人，到 100% 或存量达到硬上限时自动暂停新上传并保留已有下载。接口错误率只统计服务端出错（5xx），功能被主动停用时的答复不算；分片失败率来自浏览器在上传完成时的上报，断网和暂停不算。死信任务用运维命令查看和重试，见上线与恢复手册。
+        预算用到 80% 时通知负责人，到 100% 或存量达到硬上限时自动暂停新上传并保留已有下载。对象备份由拿着备份凭证的 worker 或运维机器执行，这里只显示进度。接口错误率只统计服务端出错（5xx），功能被主动停用时的答复不算；分片失败率来自浏览器在上传完成时的上报，断网和暂停不算。死信任务用运维命令查看和重试，见上线与恢复手册。
       </p>
     </div>
   );

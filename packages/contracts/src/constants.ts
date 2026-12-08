@@ -280,6 +280,8 @@ export const OPS_ALERT_THRESHOLDS = {
   /** 分片失败率：近 24 小时上报的分片上传不少于这么多次、其中失败的占比达到这个比例。 */
   partFailureMinAttempts: 50,
   partFailureRate: 0.2,
+  /** 对象备份：启用之后，一份内容通过校验这么久还没有进备份。 */
+  backupLagSeconds: 24 * 3600,
 } as const;
 
 /** 发布后的 manifest 结构版本。 */

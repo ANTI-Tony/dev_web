@@ -1,5 +1,5 @@
 /**
- * 巡检：存储成本与容量、任务积压、等待校验的时长、API 错误率、分片失败率。
+ * 巡检：存储成本与容量、任务积压、等待校验的时长、API 错误率、分片失败率、对象备份的进度。
  *
  * 预算规则（规格书）：达到预算的 80% 通知负责人；达到上限暂停新上传，已有内容照常下载。
  * 这里的「预算」有两条线，任意一条触线都算：
@@ -177,6 +177,17 @@ export async function watch(ctx: AppContext): Promise<WatchResult> {
       },
     });
     if (sent) alerts.push('uploads.part_failures');
+  }
+  // 对象备份：启用过（跑过至少一轮）之后，有内容迟迟没有进备份就提醒。没有启用时不提醒。
+  const backup = stats.storage.backup;
+  if (backup.lastRunAt !== null && (backup.oldestPendingSeconds ?? 0) > OPS_ALERT_THRESHOLDS.backupLagSeconds) {
+    const sent = await sendAlertThrottled(ctx, 'backup.lagging', 24 * 3600, {
+      kind: 'backup.lagging',
+      severity: 'warning',
+      title: `对象备份落后：有 ${backup.pendingObjects} 份内容还没有备份，最早的一份已经等了 ${Math.round((backup.oldestPendingSeconds ?? 0) / 3600)} 小时`,
+      details: { ...backup },
+    });
+    if (sent) alerts.push('backup.lagging');
   }
   if (stats.jobs.dead > 0) {
     const sent = await sendAlertThrottled(ctx, 'jobs.dead', 24 * 3600, {

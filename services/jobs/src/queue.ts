@@ -44,6 +44,8 @@ export interface ClaimOptions {
   /** 只领取不超过这个字节数的任务。 */
   maxSizeHint?: number;
   kinds?: string[];
+  /** 不领取这些种类的任务：留给做得了它们的执行者。 */
+  excludeKinds?: string[];
 }
 
 /** 领取一个到期的任务；没有可领的返回 null。并发的领取者不会拿到同一个任务。 */
@@ -51,6 +53,7 @@ export async function claim(db: Db, options: ClaimOptions): Promise<JobRow | nul
   const leaseUntil = new Date(options.now.getTime() + options.leaseSeconds * 1000);
   const sizeFilter = options.maxSizeHint !== undefined ? sql`AND size_hint <= ${options.maxSizeHint}` : sql``;
   const kindFilter = options.kinds ? sql`AND kind = ANY(${options.kinds}::text[])` : sql``;
+  const excludeFilter = options.excludeKinds?.length ? sql`AND kind <> ALL(${options.excludeKinds}::text[])` : sql``;
   const result = await sql<JobRow>`
     UPDATE jobs
     SET state = 'running',
@@ -60,7 +63,7 @@ export async function claim(db: Db, options: ClaimOptions): Promise<JobRow | nul
         updated_at = ${options.now}
     WHERE id = (
       SELECT id FROM jobs
-      WHERE state = 'queued' AND run_at <= ${options.now} ${sizeFilter} ${kindFilter}
+      WHERE state = 'queued' AND run_at <= ${options.now} ${sizeFilter} ${kindFilter} ${excludeFilter}
       ORDER BY run_at, id
       FOR UPDATE SKIP LOCKED
       LIMIT 1

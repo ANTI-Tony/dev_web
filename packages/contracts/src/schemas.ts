@@ -755,6 +755,16 @@ export const OpsStats = z
       pendingGcBytes: byteCount(),
       hardCapBytes: byteCount().nullable(),
       uploadsPaused: z.boolean(),
+      /** 对象备份（另一个桶、另一套凭证）的进度。 */
+      backup: z.object({
+        /** 最近一轮备份结束的时间；从来没有运行过时为 null。 */
+        lastRunAt: timestamp().nullable(),
+        /** 应当有备份、还没有的内容。 */
+        pendingObjects: count(),
+        pendingBytes: byteCount(),
+        /** 其中等得最久的一份已经等了多少秒。 */
+        oldestPendingSeconds: z.int().nullable(),
+      }),
     }),
     uploads: z.object({
       active: count(),

@@ -7418,6 +7418,47 @@ export const openapiDocument: Record<string, unknown> = {
               },
               "uploadsPaused": {
                 "type": "boolean"
+              },
+              "backup": {
+                "type": "object",
+                "properties": {
+                  "lastRunAt": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "pendingObjects": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "pendingBytes": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "oldestPendingSeconds": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "lastRunAt",
+                  "pendingObjects",
+                  "pendingBytes",
+                  "oldestPendingSeconds"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [
@@ -7425,7 +7466,8 @@ export const openapiDocument: Record<string, unknown> = {
               "reservedBytes",
               "pendingGcBytes",
               "hardCapBytes",
-              "uploadsPaused"
+              "uploadsPaused",
+              "backup"
             ],
             "additionalProperties": false
           },

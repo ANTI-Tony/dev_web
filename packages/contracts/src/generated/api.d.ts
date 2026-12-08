@@ -1105,6 +1105,12 @@ export interface components {
                 pendingGcBytes: number;
                 hardCapBytes: number | null;
                 uploadsPaused: boolean;
+                backup: {
+                    lastRunAt: string | null;
+                    pendingObjects: number;
+                    pendingBytes: number;
+                    oldestPendingSeconds: number | null;
+                };
             };
             uploads: {
                 active: number;

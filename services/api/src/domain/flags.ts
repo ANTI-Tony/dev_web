@@ -11,6 +11,28 @@ export interface UploadsPausedFlag {
   source?: 'budget' | 'manual';
 }
 
+/** 最近一轮对象备份的结果。由执行备份的地方写入；这个标记存在，就说明备份启用过。 */
+export const FLAG_BACKUP_STATE = 'backup_state';
+
+export interface BackupStateFlag {
+  at: string;
+  copied: number;
+  copiedBytes: number;
+  pruned: number;
+  /** 复制过程出错、留到下一轮的。 */
+  failed: number;
+  /** 主桶里的内容不在、大小不符或摘要不符，因而没有进备份的。 */
+  damaged: number;
+  /** 这一轮结束时还没有备份的内容数。 */
+  pending: number;
+  stoppedEarly: boolean;
+  /**
+   * 已经回收、数据库却没有记上副本的内容，核对到了哪个时间（按回收时间算）。见 runBackup 的说明。
+   * 没有这个字段时，下一轮把这样的内容从头核对一遍。
+   */
+  sweptThrough?: string;
+}
+
 export async function getFlag<T>(db: DbOrTx, key: string): Promise<T | null> {
   const row = await db.selectFrom('system_flags').select('value').where('key', '=', key).executeTakeFirst();
   return row ? (row.value as T) : null;

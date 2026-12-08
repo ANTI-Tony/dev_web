@@ -368,16 +368,19 @@ test('后台处理总开关：暂停时什么都不处理，恢复后继续', as
 });
 
 test('定时任务每个时间段只排一次，多个执行者同时调用也一样', async () => {
+  // 这个执行者没有配置备份桶：对象备份那一项不排（它的用例在 backup.test.ts）。
+  const due = SCHEDULE.filter((entry) => !entry.needsBackup);
+  assert.equal(due.length, SCHEDULE.length - 1);
   const definitions = Object.fromEntries(SCHEDULE.map((entry) => [entry.kind, noop]));
   const [first, second] = await Promise.all([
     drainOnce(ctx, { budgetMs: 10_000, definitions }),
     drainOnce(ctx, { budgetMs: 10_000, definitions }),
   ]);
-  assert.equal(first.scheduled + second.scheduled, SCHEDULE.length);
-  assert.equal(first.ran + second.ran, SCHEDULE.length);
+  assert.equal(first.scheduled + second.scheduled, due.length);
+  assert.equal(first.ran + second.ran, due.length);
   assert.equal((await drainOnce(ctx, { budgetMs: 10_000, definitions })).scheduled, 0);
   const jobs = await ctx.db.selectFrom('jobs').select(['kind', 'state', 'dedupe_key']).execute();
-  assert.equal(jobs.length, SCHEDULE.length);
+  assert.equal(jobs.length, due.length);
   assert.ok(jobs.every((job) => job.state === 'succeeded' && job.dedupe_key?.startsWith(`cron:${job.kind}:`)));
 });
 

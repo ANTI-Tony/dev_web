@@ -4,6 +4,8 @@
  */
 export { sendAlert, sendAlertThrottled } from './alerts';
 export type { Alert } from './alerts';
+export { backupStatus, openBackupStore, pruneUnknown, restoreFromBackup, runBackup, verifyBackup } from './backup';
+export type { BackupProblem, BackupRunResult, BackupStatus, RestoreResult, VerifyResult as BackupVerifyResult } from './backup';
 export { drainOnce } from './drain';
 export type { DrainOptions, DrainResult } from './drain';
 export { FLAG_JOBS_PAUSED, jobsPaused, setJobsPaused } from './flags';

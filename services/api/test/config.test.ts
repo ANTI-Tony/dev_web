@@ -50,6 +50,46 @@ test('预发布和生产环境拒绝非 HTTPS 的登录与站点地址', () => {
   assert.doesNotThrow(() => loadConfig({ DAMOX_ENV: 'local', ...oidc, OIDC_ISSUER: 'http://127.0.0.1:9911' }));
 });
 
+test('对象备份：要用另一个桶和另一套密钥；网页函数不设置时就是没有', () => {
+  const primary = {
+    S3_ENDPOINT: 'https://account.r2.cloudflarestorage.com',
+    S3_BUCKET: 'damox-prod',
+    S3_ACCESS_KEY_ID: 'primary-key',
+    S3_SECRET_ACCESS_KEY: 'primary-secret',
+  };
+  const backup = {
+    BACKUP_S3_ENDPOINT: 'https://account.r2.cloudflarestorage.com/',
+    BACKUP_S3_BUCKET: 'damox-prod-backup',
+    BACKUP_S3_ACCESS_KEY_ID: 'backup-key',
+    BACKUP_S3_SECRET_ACCESS_KEY: 'backup-secret',
+  };
+  assert.equal(loadConfig(primary).backup, null);
+  const config = loadConfig({ ...primary, ...backup, BACKUP_S3_KEY_PREFIX: '/prod/', VERCEL_ENV: 'production', PUBLIC_BASE_URL: 'https://damox.dev' });
+  assert.deepEqual(config.backup, {
+    endpoint: 'https://account.r2.cloudflarestorage.com',
+    publicEndpoint: 'https://account.r2.cloudflarestorage.com',
+    region: 'auto',
+    bucket: 'damox-prod-backup',
+    accessKeyId: 'backup-key',
+    secretAccessKey: 'backup-secret',
+    keyPrefix: 'prod/',
+    retentionDays: 35,
+  });
+  assert.equal(loadConfig({ ...primary, ...backup, BACKUP_RETENTION_DAYS: '90' }).backup?.retentionDays, 90);
+
+  assert.throws(() => loadConfig({ ...primary, BACKUP_S3_BUCKET: 'only-bucket' }), /BACKUP_S3_ENDPOINT/);
+  assert.throws(() => loadConfig({ ...primary, ...backup, BACKUP_RETENTION_DAYS: '0' }), /BACKUP_RETENTION_DAYS/);
+  // 备份放在主桶里等于没有备份。
+  assert.throws(() => loadConfig({ ...primary, ...backup, BACKUP_S3_BUCKET: 'damox-prod' }), /不能和 S3_BUCKET 是同一个桶/);
+  // 同一套密钥：生产和预发布环境拒绝启动，本地只给提醒。
+  const sameKey = { ...primary, ...backup, BACKUP_S3_ACCESS_KEY_ID: 'primary-key' };
+  assert.throws(() => loadConfig({ ...sameKey, VERCEL_ENV: 'production', PUBLIC_BASE_URL: 'https://damox.dev' }), /单独密钥/);
+  assert.throws(() => loadConfig({ ...sameKey, DAMOX_ENV: 'staging', PUBLIC_BASE_URL: 'https://staging.damox.dev' }), /单独密钥/);
+  assert.ok(loadConfig(sameKey).warnings.some((warning) => /单独密钥/.test(warning)));
+  // 另一个服务商的同名桶不算同一个桶。
+  assert.ok(loadConfig({ ...primary, ...backup, BACKUP_S3_ENDPOINT: 'https://s3.example.com', BACKUP_S3_BUCKET: 'damox-prod' }).backup);
+});
+
 test('成对的设置缺一半时拒绝启动，并指出是哪一项', () => {
   assert.throws(() => loadConfig({ GITHUB_CLIENT_ID: 'only-id' }), /GITHUB_CLIENT_SECRET/);
   assert.throws(() => loadConfig({ S3_ENDPOINT: 'https://r2.example.com', S3_BUCKET: 'b' }), /S3_ACCESS_KEY_ID/);

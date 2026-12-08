@@ -318,6 +318,8 @@ test.describe('权限、举报与下架', () => {
     // 接口错误率和分片失败率：页面上有，数字来自真实的请求计数。
     await expect(stats.getByTestId('stat-api-error-rate')).toContainText('次请求');
     await expect(stats.getByTestId('stat-part-failure-rate')).toBeVisible();
+    // 对象备份的进度：端到端环境没有配置备份桶，如实显示没有运行过。
+    await expect(stats.getByTestId('stat-backup')).toHaveText(data.storage.backup.lastRunAt === null ? '没有运行过' : /最近一轮/);
     expect(data.api.recent.requests).toBeGreaterThan(0);
     expect(data.api.last24h.requests).toBeGreaterThanOrEqual(data.api.recent.requests);
     expect(data.api.recent.serverErrors).toBeLessThanOrEqual(data.api.recent.requests);

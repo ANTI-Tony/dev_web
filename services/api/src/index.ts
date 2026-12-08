@@ -6,7 +6,7 @@
  * 数据库迁移在 `@damox/api/migrate`，测试辅助在 `@damox/api/testing`。
  */
 export { loadConfig, ConfigError } from './config';
-export type { Config, Environment, StorageConfig } from './config';
+export type { BackupConfig, Config, Environment, StorageConfig } from './config';
 export { createContext, requireStore, StorageOpsRecorder } from './context';
 export type { AppContext, ContextOptions, Hooks } from './context';
 export { createApp, handlers } from './http/app';
@@ -29,8 +29,8 @@ export type { ObjectStore, StorageOperation, StoredObject, StoredPart, PendingMu
 export { audit } from './domain/audit';
 export { emit } from './domain/outbox';
 export type { OutboxTopic } from './domain/outbox';
-export { FLAG_UPLOADS_PAUSED, getFlag, setFlag, uploadsPaused } from './domain/flags';
-export type { UploadsPausedFlag } from './domain/flags';
+export { FLAG_BACKUP_STATE, FLAG_UPLOADS_PAUSED, getFlag, setFlag, uploadsPaused } from './domain/flags';
+export type { BackupStateFlag, UploadsPausedFlag } from './domain/flags';
 export { applyQuota, lockQuota, lockQuotas, settleReservation } from './domain/quota';
 export { orphanUnreferencedBlobs } from './domain/blobs';
 export {

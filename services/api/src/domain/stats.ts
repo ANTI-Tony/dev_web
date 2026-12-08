@@ -3,7 +3,7 @@
  */
 import type { OpsStats } from '@damox/contracts';
 import type { AppContext } from '../context';
-import { uploadsPaused } from './flags';
+import { FLAG_BACKUP_STATE, getFlag, uploadsPaused, type BackupStateFlag } from './flags';
 import { ratio, readMetricTotals } from './metrics';
 import { iso } from './repos';
 
@@ -43,7 +43,7 @@ export async function collectOpsStats(ctx: AppContext): Promise<OpsStats> {
     ctx.log.warn('运行计数写入失败', { error });
   });
 
-  const [users, repos, blobs, reserved, uploads, failed, jobs, reports, ops, paused, recent, daily] = await Promise.all([
+  const [users, repos, blobs, reserved, uploads, failed, jobs, reports, ops, paused, recent, daily, backupState, backupPending] = await Promise.all([
     db
       .selectFrom('users')
       .select((eb) => [
@@ -123,6 +123,20 @@ export async function collectOpsStats(ctx: AppContext): Promise<OpsStats> {
     uploadsPaused(ctx, { fresh: true }),
     readMetricTotals(db, recentSince),
     readMetricTotals(db, dayAgo),
+    getFlag<BackupStateFlag>(db, FLAG_BACKUP_STATE),
+    db
+      .selectFrom('blobs')
+      .select((eb) => [
+        eb.fn.countAll<number>().as('n'),
+        eb.fn.coalesce(eb.fn.sum<number>('size_bytes'), eb.lit(0)).as('bytes'),
+        eb.fn.min('created_at').as('oldest'),
+      ])
+      .where('backed_up_at', 'is', null)
+      .where('deleted_at', 'is', null)
+      .where('deleting_at', 'is', null)
+      .where('verification_state', '=', 'verified')
+      .where('purge_expedited', '=', false)
+      .executeTakeFirstOrThrow(),
   ]);
 
   const liveBytes = Number(blobs.live);
@@ -139,6 +153,12 @@ export async function collectOpsStats(ctx: AppContext): Promise<OpsStats> {
       pendingGcBytes,
       hardCapBytes: ctx.config.limits.storageHardCapBytes,
       uploadsPaused: paused !== null,
+      backup: {
+        lastRunAt: backupState ? iso(new Date(backupState.at)) : null,
+        pendingObjects: Number(backupPending.n),
+        pendingBytes: Number(backupPending.bytes),
+        oldestPendingSeconds: secondsSince(now, backupPending.oldest),
+      },
     },
     uploads: {
       active: Number(uploads.active),

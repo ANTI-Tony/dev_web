@@ -6,9 +6,9 @@ damox.dev 的源码：一个发布、发现和下载小模型的网站。开发�
 
 ## 当前状态
 
-**尚未公开上线。** 本地和持续集成里的完整链路（浏览器、数据库、对象存储、异步校验）已经通过自动化验收；真实云端资源（对象存储、登录应用、托管数据库、域名）上的验证还没有做。逐项的证据和待验证项见 [docs/acceptance.md](docs/acceptance.md)。
+**尚未公开上线。** 本地和持续集成里的完整链路（浏览器、数据库、对象存储、异步校验）已经通过自动化验收；真实云端资源上的验证只做了数据库这一项，对象存储、登录应用和域名还没有。逐项的证据和待验证项见 [docs/acceptance.md](docs/acceptance.md)。
 
-代码已经部署在 <https://damox-dev.vercel.app>（推送 `main` 自动发布），目前是「未接入」状态：没有数据库、对象存储和登录，页面可以打开并如实说明这一点，还不能登录、发布和下载。在待验证项全部通过之前，站点保持不可收录（`SITE_INDEXABLE` 不设置）、注册关闭。
+代码已经部署在 <https://damox-dev.vercel.app>（推送 `main` 自动发布）。数据库已经接入（Neon 免费档），可以匿名浏览，仓库列表是空的；对象存储和登录还没有接入，所以还不能登录、发布和下载，页面会如实说明这一点。在待验证项全部通过之前，站点保持不可收录（`SITE_INDEXABLE` 不设置）、注册关闭。
 
 ## 仓库结构
 
@@ -91,11 +91,12 @@ E2E_LARGE=1 npm run test:e2e -- specs/07-large.spec.ts # 大权重用例，约�
 
 失败用例的截图和跟踪文件在 `tests/e2e/test-results/`，网页进程的日志是同一目录下的 `server.log`。
 
-运维命令行（需要 `DATABASE_URL`，涉及对象存储的还需要 `S3_*`）：
+运维命令行（需要 `DATABASE_URL`，涉及对象存储的还需要 `S3_*`，对象备份的还需要 `BACKUP_S3_*`）：
 
 ```sh
 npm run -w @damox/api cli -- migrate status    # 另有：grant-admin、revoke-admin、recount、pause-uploads、resume-uploads
 npm run -w @damox/jobs cli -- status           # 另有：drain、reconcile、gc、watch、maintenance、dead、retry、pause、resume
+npm run -w @damox/jobs cli -- backup status    # 对象备份，另有：backup run、verify、restore、prune-unknown
 ```
 
 每条命令的用法写在 `services/api/src/cli.ts` 和 `services/jobs/src/cli.ts` 的开头，什么情况下用哪一条见 [docs/runbook-recovery.md](docs/runbook-recovery.md)。
@@ -112,7 +113,7 @@ npm run -w @damox/jobs cli -- status           # 另有：drain、reconcile、gc
 | [docs/acceptance.md](docs/acceptance.md) | 验收记录：测试环境、逐项证据、待验证项、已知限制 |
 | [docs/deployment.md](docs/deployment.md) | 部署说明：Vercel、数据库、对象存储、登录、后台任务、域名 |
 | [docs/runbook-launch.md](docs/runbook-launch.md) | 上线手册：上线前检查、步骤、监控与告警、回滚 |
-| [docs/runbook-recovery.md](docs/runbook-recovery.md) | 恢复手册：数据库恢复、对象核对、任务重放、密钥轮换、处置类事故 |
+| [docs/runbook-recovery.md](docs/runbook-recovery.md) | 恢复手册：数据库恢复、对象备份与取回、对象核对、任务重放、密钥轮换、处置类事故 |
 | [infra/r2/README.md](infra/r2/README.md) | R2 桶、令牌、跨域与生命周期的配置和验证 |
 | [.env.example](.env.example) | 环境变量清单 |
 | `packages/contracts/openapi/v1.json` | 接口文档（OpenAPI 3.1），运行时在 `/api/v1/openapi.json` 提供同一份 |

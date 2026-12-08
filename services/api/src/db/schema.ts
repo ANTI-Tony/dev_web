@@ -171,6 +171,10 @@ export interface BlobsTable {
   purge_after: NullableTimestamp;
   deleting_at: NullableTimestamp;
   deleted_at: NullableTimestamp;
+  /** 备份桶里有这份内容的副本时不为空。 */
+  backed_up_at: NullableTimestamp;
+  /** 加急处置：对象删除后，备份里的副本不等保留期。 */
+  purge_expedited: Generated<boolean>;
 }
 
 export interface ReleaseFilesTable {

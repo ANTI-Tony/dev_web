@@ -4,7 +4,7 @@
  */
 import type { AppContext, JobRow } from '@damox/api';
 import { sendAlertThrottled } from './alerts';
-import { Interrupted, PermanentError, jobDefinitions, type JobDefinition } from './handlers/index';
+import { BACKUP_JOB_KINDS, Interrupted, PermanentError, jobDefinitions, type JobDefinition } from './handlers/index';
 import { claim, complete, fail, heartbeat, release } from './queue';
 
 /** 外部要求停下的原因，写在 AbortSignal 的 reason 里。 */
@@ -65,6 +65,8 @@ export async function runNext(ctx: AppContext, options: RunOptions): Promise<Run
     leaseSeconds,
     maxSizeHint: options.maxSizeHint,
     kinds: options.kinds,
+    // 对象备份要用备份桶的凭证：没有配置它的执行者不领，留给配置了的那个。
+    excludeKinds: ctx.config.backup ? undefined : BACKUP_JOB_KINDS,
   });
   if (!job) return null;
 

@@ -6,6 +6,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { ReleaseDetail } from '@damox/contracts';
 import type { AppContext } from '../src/context';
+import { FLAG_BACKUP_STATE, setFlag } from '../src/domain/flags';
 import {
   addReadyFile,
   createRepoWithDraft,
@@ -347,8 +348,13 @@ test('加急处置：立即清除文件引用并安排删除对象，之后不�
   assert.equal(taken.state, 'taken_down');
   // 引用归零：配额立即归还，内容标记为立即回收，并有一条加急清除的事件等待后台执行。
   assert.equal((await quotaOf(a)).usedBytes, 0);
-  const marked = await ctx.db.selectFrom('blobs').select(['orphaned_at', 'purge_after', 'deleted_at']).where('id', '=', blob.id).executeTakeFirstOrThrow();
+  const marked = await ctx.db
+    .selectFrom('blobs')
+    .select(['orphaned_at', 'purge_after', 'deleted_at', 'purge_expedited'])
+    .where('id', '=', blob.id)
+    .executeTakeFirstOrThrow();
   assert.ok(marked.orphaned_at && marked.purge_after && marked.purge_after <= new Date());
+  assert.equal(marked.purge_expedited, true, '记为加急：备份里的副本也不等保留期');
   const purge = await ctx.db.selectFrom('outbox').select('payload').where('topic', '=', 'blob.purge').execute();
   assert.deepEqual(purge.map((row) => (row.payload as { blobIds: string[] }).blobIds), [[blob.id]]);
 
@@ -364,9 +370,13 @@ test('加急处置：立即清除文件引用并安排删除对象，之后不�
   const second = await publish(a, 'Purge-Later');
   await admin.expect(200, 'POST', `/admin/repos/${second.repoId}/takedown`, { body: { reason: '先下架' } });
   assert.equal((await quotaOf(a)).usedBytes, second.bytes.length);
+  const untouched = await ctx.db.selectFrom('blobs').select('purge_expedited').where('repo_id', '=', second.repoId).execute();
+  assert.deepEqual(untouched.map((row) => row.purge_expedited), [false], '普通下架不算加急');
   const purged = await admin.expect(200, 'POST', `/admin/repos/${second.repoId}/takedown`, { body: { reason: '确认后清除', purge: true } });
   assert.equal(purged.state, 'taken_down');
   assert.equal((await quotaOf(a)).usedBytes, 0);
+  const expedited = await ctx.db.selectFrom('blobs').select('purge_expedited').where('repo_id', '=', second.repoId).execute();
+  assert.deepEqual(expedited.map((row) => row.purge_expedited), [true]);
   // 仓库可以解除下架，但被清除的版本回不来：仓库里没有公开版本。
   await admin.expect(200, 'POST', `/admin/repos/${second.repoId}/restore`, { body: { reason: '解除仓库限制' } });
   assert.equal((await api.expect(410, 'GET', '/repos/alice/purge-later')).error.code, 'repo_no_public_release');
@@ -544,6 +554,20 @@ test('运行指标', async () => {
   assert.equal(stats.storage.reservedBytes, 1234);
   assert.equal(stats.storage.pendingGcBytes, 0);
   assert.equal(stats.storage.uploadsPaused, false);
+  // 对象备份没有运行过：一份已验证的内容等着备份；备份过之后清零。
+  assert.deepEqual(
+    { ...stats.storage.backup, oldestPendingSeconds: typeof stats.storage.backup.oldestPendingSeconds },
+    { lastRunAt: null, pendingObjects: 1, pendingBytes: item.bytes.length, oldestPendingSeconds: 'number' },
+  );
+  await ctx.db.updateTable('blobs').set({ backed_up_at: new Date() }).execute();
+  const ranAt = new Date().toISOString();
+  await setFlag(ctx.db, FLAG_BACKUP_STATE, { at: ranAt, copied: 1, copiedBytes: 1, pruned: 0, failed: 0, damaged: 0, pending: 0, stoppedEarly: false }, new Date());
+  assert.deepEqual((await admin.expect(200, 'GET', '/admin/stats')).storage.backup, {
+    lastRunAt: ranAt,
+    pendingObjects: 0,
+    pendingBytes: 0,
+    oldestPendingSeconds: null,
+  });
 });
 
 test('删除账号：内容下线，收藏和登录身份清除，用户名不会被别人冒用', async () => {

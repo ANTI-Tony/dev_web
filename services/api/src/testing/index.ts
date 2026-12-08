@@ -16,6 +16,15 @@ export const LOCAL_S3 = {
   S3_SECRET_ACCESS_KEY: process.env.TEST_S3_SECRET_ACCESS_KEY ?? 'damoxlocal-secret-key',
 };
 
+/** 对象备份的测试用同一个本地对象存储上的另一个桶。 */
+export const TEST_BACKUP_S3 = {
+  BACKUP_S3_ENDPOINT: LOCAL_S3.S3_ENDPOINT,
+  BACKUP_S3_REGION: LOCAL_S3.S3_REGION,
+  BACKUP_S3_ACCESS_KEY_ID: LOCAL_S3.S3_ACCESS_KEY_ID,
+  BACKUP_S3_SECRET_ACCESS_KEY: LOCAL_S3.S3_SECRET_ACCESS_KEY,
+  BACKUP_S3_BUCKET: 'damox-test-backup',
+};
+
 export const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL ?? 'postgres://damox@127.0.0.1:54329/damox_test';
 
 export function testEnv(overrides: Record<string, string | undefined> = {}): Record<string, string | undefined> {

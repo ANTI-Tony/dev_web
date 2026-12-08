@@ -64,7 +64,11 @@ export async function orphanUnreferencedBlobs(
   const orphaned: OrphanedBlob[] = [];
   for (const blob of candidates) {
     if (stillReferenced.has(blob.id)) continue;
-    await tx.updateTable('blobs').set({ orphaned_at: now, purge_after: purgeAfter }).where('id', '=', blob.id).execute();
+    await tx
+      .updateTable('blobs')
+      .set({ orphaned_at: now, purge_after: purgeAfter, ...(options.purgeNow ? { purge_expedited: true } : {}) })
+      .where('id', '=', blob.id)
+      .execute();
     await applyQuota(tx, now, blob.owner_id, {
       kind: 'free',
       usedDelta: -blob.size_bytes,
@@ -86,7 +90,7 @@ export async function expediteOrphans(ctx: AppContext, tx: DbOrTx, repoId: strin
   const now = ctx.now();
   const rows = await tx
     .updateTable('blobs')
-    .set({ purge_after: now })
+    .set({ purge_after: now, purge_expedited: true })
     .where('repo_id', '=', repoId)
     .where('orphaned_at', 'is not', null)
     .where('deleted_at', 'is', null)
@@ -94,5 +98,14 @@ export async function expediteOrphans(ctx: AppContext, tx: DbOrTx, repoId: strin
     .returning('id')
     .execute();
   if (rows.length > 0) await emit(tx, now, 'blob.purge', { blobIds: rows.map((row) => row.id) });
+  // 这个仓库里其余已经孤立的内容（到期待回收的、对象已经删掉的）也记为加急：
+  // 备份桶里如果还留着它们的副本，下一轮备份就清掉，不等保留期。
+  await tx
+    .updateTable('blobs')
+    .set({ purge_expedited: true })
+    .where('repo_id', '=', repoId)
+    .where('orphaned_at', 'is not', null)
+    .where('purge_expedited', '=', false)
+    .execute();
   return rows.length;
 }

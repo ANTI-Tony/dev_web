@@ -19,7 +19,7 @@
 | Node.js | 20.19.5 与 26.14.0：两个版本下都跑过全部单元测试、集成测试和浏览器端到端测试（大权重用例只在 20.19.5 下跑过）。26.x 是部署平台使用的版本 |
 | 数据库 | PostgreSQL 15.9，本机，每轮测试前清空并重新执行迁移。线上的库是 Neon 上的 PostgreSQL 18.7 |
 | 对象存储 | MinIO RELEASE.2025-09-06，本机，S3 协议（分片上传、预签名地址、Range） |
-| 持续集成 | GitHub Actions（ubuntu-latest、Node 26.13.1、PostgreSQL 与 MinIO 容器、Playwright 自带的 Chromium），见 `.github/workflows/ci.yml`。每次推送执行下表除大权重以外的全部套件，在 PostgreSQL 15（支持的最低版本）和 18（线上的版本）上各跑一遍。只跑 15 时最后一轮全部通过的是提交 `e6ec493`：<https://github.com/ANTI-Tony/dev_web/actions/runs/48024393499> |
+| 持续集成 | GitHub Actions（ubuntu-latest、Node 26.13.1、PostgreSQL 与 MinIO 容器、Playwright 自带的 Chromium），见 `.github/workflows/ci.yml`。每次推送执行下表除大权重以外的全部套件，在 PostgreSQL 15（支持的最低版本）和 18（线上的版本）上各跑一遍。提交 `c279b05` 的那一轮在两个版本上全部通过：<https://github.com/ANTI-Tony/dev_web/actions/runs/48066327521> |
 | 浏览器 | Google Chrome 158.0.8127.108，以及 Playwright 1.65.2 自带的 Chromium（Chrome Headless Shell 159.0.8154.6，持续集成用的就是它）；两种浏览器下端到端测试都全部通过 |
 | 登录 | 测试用的 OIDC 身份服务（`services/api/src/testing/mock-oidc.ts`），走与线上相同的授权码流程 |
 | 应用 | Next.js 16.5.1 生产构建（`next build` + `next start`），接口与异步任务和网页在同一进程 |
@@ -101,7 +101,7 @@
 | 数据库 | Neon 免费档，资源名 `damox-dev-db`，美国东部，PostgreSQL 18.7；迁移 `0001_init`、`0002_metric_counters`、`0003_blob_backup` 已执行。限制见[部署说明](deployment.md)第 4 节 |
 | 未配置 | 对象存储（`S3_*`）、对象备份（`BACKUP_S3_*`）、登录方式（`GITHUB_*`）、运营主体与联系邮箱 |
 
-在线上地址实际核对过的内容（2026-12-08，接入数据库之后）：
+在线上地址实际核对过的内容（2026-12-08，接入数据库之后，提交 `c279b05` 的部署）：
 
 - `/healthz` 返回 `{"status":"ok","storage":"not_configured","database":"ok"}`；`/api/v1/readyz` 返回 503，`checks` 里 `database` 为 `ok`、`storage` 为 `not_configured`；`/api/v1/meta` 的 `environment` 为 `production`，`registrationOpen` 为 `false`，`storageConfigured` 为 `false`，`authProviders` 为空。
 - 数据库：迁移用直连地址执行，三个迁移全部显示「已执行」；应用走连接池地址，`GET /api/v1/repos` 返回 200 和空列表。连接校验服务端证书（`verify-full`）。
@@ -109,6 +109,8 @@
 - 探索页返回 200，显示「还没有公开的模型」；登录页显示「尚未接入登录方式」；条款、隐私说明、许可证说明、举报页、收藏页、创建页都返回 200。没有编造任何数据。
 - `robots.txt` 为整站 `Disallow: /`。
 - 定时入口 `/api/internal/cron` 不带口令返回 401；来自其他站点的写请求返回 403 `origin_not_allowed`。
+- 后台任务：用 `vercel crons run /api/internal/cron` 触发了一次定时器。函数在美国东部（`iad1`）执行，数据库的 `jobs` 表里随即多出这个时间段的 `expire_uploads` 和 `watch` 两条，都是一次执行成功；`watch_state` 写入了 `level: ok`。此前页面请求顺带处理的几轮（含一次 `maintenance`）也都是一次成功。需要对象存储的任务（校验、回收、对账、备份）在接入存储之前不会排进队列，没有验证。
+- 运行日志：只有「未设置对象存储」「未设置任何登录方式」两条配置提醒，没有错误，没有数据库驱动的 TLS 警告。
 
 接入数据库之前（同一天早些时候）用真实浏览器核对过、之后没有重做的：没有控制台错误和加载失败的资源，深色模式在线上的内容安全策略下生效，手机宽度下没有横向滚动；响应头里有 `Strict-Transport-Security`、带一次性随机数的 `Content-Security-Policy`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy`，页面的 `Cache-Control` 为 `private, no-store`。
 

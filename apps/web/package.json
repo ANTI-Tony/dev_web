@@ -1,0 +1,31 @@
+{
+  "name": "@damox/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "damox.dev 响应式网页（Next.js）",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "next typegen && tsc -p tsconfig.json",
+    "test": "node ../../scripts/run-tests.mjs lib",
+    "test:unit": "node ../../scripts/run-tests.mjs lib"
+  },
+  "dependencies": {
+    "@damox/api": "*",
+    "@damox/contracts": "*",
+    "@damox/jobs": "*",
+    "@noble/hashes": "^2.5.0",
+    "next": "16.5.1",
+    "openapi-fetch": "^0.17.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0"
+  }
+}

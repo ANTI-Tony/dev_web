@@ -1,0 +1,43 @@
+/** 网页使用的数据类型，全部来自接口契约生成的定义。 */
+import type { components, paths } from '@damox/contracts/api-types';
+
+export type { paths };
+type Schemas = components['schemas'];
+
+export type SessionInfo = Schemas['SessionInfo'];
+export type Me = Schemas['Me'];
+export type Meta = Schemas['Meta'];
+export type Quota = Schemas['Quota'];
+export type UserProfile = Schemas['UserProfile'];
+export type RepoSummary = Schemas['RepoSummary'];
+export type RepoPage = Schemas['RepoPage'];
+export type RepoDetail = Schemas['RepoDetail'];
+export type StarState = Schemas['StarState'];
+export type ReleaseSummary = Schemas['ReleaseSummary'];
+export type ReleasePage = Schemas['ReleasePage'];
+export type ReleaseDetail = Schemas['ReleaseDetail'];
+export type ReleaseFile = Schemas['ReleaseFile'];
+export type Manifest = Schemas['Manifest'];
+export type ManifestFile = Schemas['ManifestFile'];
+export type ModelCard = Schemas['ModelCard'];
+export type CardExample = Schemas['CardExample'];
+export type CardDevice = Schemas['CardDevice'];
+export type UploadSession = Schemas['UploadSession'];
+export type UploadedPart = Schemas['UploadedPart'];
+export type SignedPart = Schemas['SignedPart'];
+export type CreateUploadResponse = Schemas['CreateUploadResponse'];
+export type DownloadGrant = Schemas['DownloadGrant'];
+export type ReportReceipt = Schemas['ReportReceipt'];
+export type ReportStatus = Schemas['ReportStatus'];
+export type ReportCategory = Schemas['ReportCategory'];
+export type ReportAction = Schemas['ReportAction'];
+export type AdminReport = Schemas['AdminReport'];
+export type AdminUser = Schemas['AdminUser'];
+export type AuditEvent = Schemas['AuditEvent'];
+export type OpsStats = Schemas['OpsStats'];
+export type TaskId = Schemas['TaskId'];
+export type WeightFormat = Schemas['WeightFormat'];
+export type FileFormat = Schemas['FileFormat'];
+export type LicenseId = Schemas['LicenseId'];
+export type FileState = Schemas['FileState'];
+export type UploadStatus = Schemas['UploadStatus'];

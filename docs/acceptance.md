@@ -7,7 +7,7 @@
 **尚未达到「可公开上线」。**
 
 - 本地的完整链路（真实浏览器 + PostgreSQL + S3 兼容对象存储 + 异步校验）全部通过，同一套测试在持续集成（Linux）里也全部通过，结果见下文。
-- 规格要求「只有真实端到端链路通过后标记可公开上线」。真实链路需要的云端资源里，托管数据库已经接入（2026-12-08，Neon 免费档）；Cloudflare R2、GitHub 登录应用和域名还没有凭证。相关项目全部列在[待验证项](#待验证项)里，没有一项标成通过。
+- 规格要求「只有真实端到端链路通过后标记可公开上线」。真实链路需要的云端资源里，托管数据库（Neon 免费档）和 GitHub 登录应用已经接入（2026-12-08）；Cloudflare R2 和域名还没有。相关项目全部列在[待验证项](#待验证项)里，没有一项标成通过。
 - 线上部署（<https://damox-dev.vercel.app>）已经连上数据库，可以匿名浏览（仓库列表是空的）；还不能登录、上传和下载，页面会如实说明哪一部分还没有接入。整站不允许搜索引擎收录，注册默认关闭。详见[线上部署记录](#线上部署记录)。
 
 ## 测试环境
@@ -78,7 +78,7 @@
 | 项目 | 需要什么 | 怎么验证 |
 |---|---|---|
 | Cloudflare R2 | R2 账号、生产与预发布各一个私有桶、API 令牌 | 按 `infra/r2/README.md` 设置 CORS 与生命周期；把 `TEST_S3_*` 指向预发布桶后重跑 `npm test -w @damox/api` 与端到端测试（含 `E2E_LARGE=1`），确认浏览器直传能读到 `ETag`、预签名地址与 Range 行为和 MinIO 一致 |
-| GitHub 登录 | 在 GitHub 创建 OAuth 应用，取得 Client ID 与 Secret | 配好后用两个真实账号走一遍注册、发布、收藏 |
+| GitHub 登录 | OAuth 应用已创建，`GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET`、`ADMIN_IDENTITIES` 已设置（见线上部署记录）。还缺：真实账号的实际登录 | 管理员账号登录一次，确认回到站点、完成注册并且是管理员；对象存储接入后再用两个真实账号走一遍注册、发布、收藏 |
 | 托管 PostgreSQL | 已接入 Neon 免费档并执行了迁移（见线上部署记录）。还缺：能把按时间点恢复窗口设到 7 天以上的档位（免费档只有 6 小时） | 换档位之后做一次按时间点恢复的演练，按 [`runbook-recovery.md`](runbook-recovery.md) 第 3.4 节执行并用第 10 节的模板记录。接口集成测试没有对着托管库跑（会清空数据），由持续集成在同一个大版本（18）上跑 |
 | 对象备份（真实环境） | 第二个 R2 桶和只管这个桶的令牌；一个常驻的 worker，或者一台定时执行备份命令的机器 | 按[恢复手册](runbook-recovery.md)第 3.5 节配置；`backup run` 之后 `backup status` 的 `pending` 为 0；`backup verify --deep` 通过；删掉主桶里一个测试对象后 `backup restore` 能取回 |
 | 异步任务的运行方式 | 决定用独立 worker 容器还是只靠网页函数和每天一次的定时器 | worker 镜像在持续集成里构建，并在容器里完成过真实的上传校验（见「结果总览」），但还没有部署到任何容器平台。只靠网页函数时，一轮最多处理约 3.6 GiB 的文件（[部署说明](deployment.md)第 7 节），实际读取速度要接入 R2 后用真实文件测 |
@@ -97,24 +97,25 @@
 | 地址 | <https://damox-dev.vercel.app>（平台分配的地址；`damox.dev` 尚未购买） |
 | 发布方式 | 已连接 GitHub 仓库，推送 `main` 自动发布 |
 | 首次部署 | 2026-12-08，提交 `88e403c` |
-| 已配置 | `APP_SECRET`、`CRON_SECRET`（随机生成）；`DATABASE_URL`（2026-12-08 由 Neon 集成写入，只在 Production 环境） |
+| 已配置 | `APP_SECRET`、`CRON_SECRET`（随机生成）；`DATABASE_URL`（2026-12-08 由 Neon 集成写入，只在 Production 环境）；`GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET`、`ADMIN_IDENTITIES`（2026-12-08，名单里是一个账号） |
 | 数据库 | Neon 免费档，资源名 `damox-dev-db`，美国东部，PostgreSQL 18.7；迁移 `0001_init`、`0002_metric_counters`、`0003_blob_backup` 已执行。限制见[部署说明](deployment.md)第 4 节 |
-| 未配置 | 对象存储（`S3_*`）、对象备份（`BACKUP_S3_*`）、登录方式（`GITHUB_*`）、运营主体与联系邮箱 |
+| 未配置 | 对象存储（`S3_*`）、对象备份（`BACKUP_S3_*`）、运营主体与联系邮箱 |
 
 在线上地址实际核对过的内容（2026-12-08，接入数据库之后，提交 `c279b05` 的部署）：
 
-- `/healthz` 返回 `{"status":"ok","storage":"not_configured","database":"ok"}`；`/api/v1/readyz` 返回 503，`checks` 里 `database` 为 `ok`、`storage` 为 `not_configured`；`/api/v1/meta` 的 `environment` 为 `production`，`registrationOpen` 为 `false`，`storageConfigured` 为 `false`，`authProviders` 为空。
+- `/healthz` 返回 `{"status":"ok","storage":"not_configured","database":"ok"}`；`/api/v1/readyz` 返回 503，`checks` 里 `database` 为 `ok`、`storage` 为 `not_configured`；`/api/v1/meta` 的 `environment` 为 `production`，`registrationOpen` 为 `false`，`storageConfigured` 为 `false`，`authProviders` 里只有 `github`。
 - 数据库：迁移用直连地址执行，三个迁移全部显示「已执行」；应用走连接池地址，`GET /api/v1/repos` 返回 200 和空列表。连接校验服务端证书（`verify-full`）。
 - Neon 自带的 HTTP 数据接口不带令牌访问返回 401；库里只有属主账号和 Neon 自己的内部角色，没有任何表对其他角色授权。
-- 探索页返回 200，显示「还没有公开的模型」；登录页显示「尚未接入登录方式」；条款、隐私说明、许可证说明、举报页、收藏页、创建页都返回 200。没有编造任何数据。
+- 探索页返回 200，显示「还没有公开的模型」；条款、隐私说明、许可证说明、举报页、收藏页、创建页都返回 200。没有编造任何数据。
+- 登录：登录页显示「使用 GitHub 登录」和「注册尚未开放」。`/api/v1/auth/login/github` 返回 302，跳到 GitHub 的授权页，参数里的回调地址是 `https://damox-dev.vercel.app/api/v1/auth/callback/github`，带 PKCE（S256）和 `state`；防伪造用的临时 Cookie 是 `__Host-` 前缀、`HttpOnly`、`Secure`、`SameSite=Lax`。向 GitHub 的换取令牌接口提交这组 Client ID 与 Secret 加一个无效的授权码，得到的是「授权码无效」而不是「凭证错误」，说明凭证有效。**还没有真实账号实际登录过**，回调之后的建立会话、注册、管理员身份只在本地和持续集成里验证过。
 - `robots.txt` 为整站 `Disallow: /`。
 - 定时入口 `/api/internal/cron` 不带口令返回 401；来自其他站点的写请求返回 403 `origin_not_allowed`。
 - 后台任务：用 `vercel crons run /api/internal/cron` 触发了一次定时器。函数在美国东部（`iad1`）执行，数据库的 `jobs` 表里随即多出这个时间段的 `expire_uploads` 和 `watch` 两条，都是一次执行成功；`watch_state` 写入了 `level: ok`。此前页面请求顺带处理的几轮（含一次 `maintenance`）也都是一次成功。需要对象存储的任务（校验、回收、对账、备份）在接入存储之前不会排进队列，没有验证。
-- 运行日志：只有「未设置对象存储」「未设置任何登录方式」两条配置提醒，没有错误，没有数据库驱动的 TLS 警告。
+- 运行日志：接入登录之前只有「未设置对象存储」「未设置任何登录方式」两条配置提醒，没有错误，没有数据库驱动的 TLS 警告。
 
 接入数据库之前（同一天早些时候）用真实浏览器核对过、之后没有重做的：没有控制台错误和加载失败的资源，深色模式在线上的内容安全策略下生效，手机宽度下没有横向滚动；响应头里有 `Strict-Transport-Security`、带一次性随机数的 `Content-Security-Policy`、`X-Content-Type-Options: nosniff`、`X-Frame-Options: DENY`、`Referrer-Policy`，页面的 `Cache-Control` 为 `private, no-store`。
 
-线上还**不能**登录、发布、上传或下载，这些要等[待验证项](#待验证项)里的对象存储和登录应用接入。
+线上还**不能**发布、上传或下载，这些要等[待验证项](#待验证项)里的对象存储接入。
 
 ## 已知限制
 

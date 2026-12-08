@@ -7,6 +7,7 @@ import { Api } from '../lib/api';
 import { createRepoViaUi, expectFileState, expectNoHorizontalOverflow, fillDraft, openSession, publishDraft, uploadRow, type Session } from '../lib/app';
 import { BASE_URL, account, unique } from '../lib/env';
 import { ggufFile, sha256OfFile, textFile, MIB } from '../lib/files';
+import { StorageTap } from '../lib/storage';
 
 const alice = account('xd-alice');
 const bob = account('xd-bob');
@@ -40,12 +41,18 @@ test.describe('跨设备：发布、搜索、星标、下载', () => {
       if (request.method() === 'PUT' && request.url().includes('partNumber=')) partPuts.push(request.url());
     });
 
+    // 先扣住权重的最后一片：本机上传太快，不扣住的话进度条一闪而过，来不及核对。
+    const tap = await StorageTap.attach(page);
+    tap.hold = (part) => part >= 3;
+
     const repoUrl = await createRepoViaUi(page, { name: repoName, summary, files: [weights, readme] });
     expect(repoUrl).toBe(`/${alice.handle}/${slug}`);
 
     // 上传过程中进度条给出可读的数值，而不只是一根条。
     const progress = uploadRow(page, weights.name).locator('progress[aria-valuetext]');
-    await expect(progress.first()).toHaveAttribute('aria-valuetext', /(正在计算校验值|已传 .+，共 .+)/, { timeout: 30_000 });
+    await expect(progress.first()).toHaveAttribute('aria-valuetext', /已传 .+，共 .+/, { timeout: 60_000 });
+    tap.hold = null;
+    tap.release();
 
     await expectFileState(page, weights.name, 'ready');
     await expectFileState(page, readme.name, 'ready');

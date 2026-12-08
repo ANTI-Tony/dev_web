@@ -47,7 +47,8 @@ function reachable(host: string, port: number): Promise<boolean> {
   });
 }
 
-async function emptyBucket(store: S3ObjectStore): Promise<number> {
+/** 中止未完成的分片上传并删除桶里的全部对象，返回删除的对象数。只用于本地和测试用的桶。 */
+export async function emptyBucket(store: S3ObjectStore): Promise<number> {
   let removed = 0;
   for (;;) {
     const { uploads } = await store.listMultipartUploads({ limit: 1000 });

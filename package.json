@@ -1,0 +1,36 @@
+{
+  "name": "damox-dev",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "damox.dev 小模型社区：Web、API、异步任务与基础设施配置",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*",
+    "tests/*"
+  ],
+  "scripts": {
+    "stack": "bash scripts/local-stack.sh",
+    "dev": "tsx scripts/dev.ts",
+    "contracts:generate": "npm run generate -w @damox/contracts",
+    "contracts:check": "npm run generate -w @damox/contracts && git diff --exit-code -- packages/contracts/openapi packages/contracts/src/generated",
+    "db:migrate": "npm run -w @damox/api cli -- migrate up",
+    "db:rollback": "npm run -w @damox/api cli -- migrate down",
+    "db:status": "npm run -w @damox/api cli -- migrate status",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:unit": "npm run test:unit --workspaces --if-present",
+    "test:e2e": "npm run -w @damox/e2e e2e --",
+    "build": "npm run -w @damox/web build",
+    "check": "npm run contracts:check && npm run typecheck && npm run test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "tsx": "^4.23.15",
+    "typescript": "5.9.3"
+  }
+}

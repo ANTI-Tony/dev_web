@@ -1,0 +1,26 @@
+# 依赖与构建产物
+node_modules/
+.next/
+dist/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# 本地环境与密钥（模板见 .env.example）
+.env
+.env.*
+!.env.example
+
+# 本地数据库、对象存储与日志
+.local/
+
+# 测试产物
+test-results/
+playwright-report/
+blob-report/
+coverage/
+
+# 部署与系统文件
+.vercel/
+.DS_Store
+npm-debug.log*

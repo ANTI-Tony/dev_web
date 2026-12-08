@@ -22,13 +22,14 @@ psql "$DATABASE_URL" -Atc 'select current_database(), now()'
 
 执行任何命令之前先看一眼连的是哪个库。
 
-**三类命令，需要的变量不一样。**
+**四类命令，需要的变量不一样。**
 
 | 命令 | 需要的变量 |
 |---|---|
 | 只读写数据库的：`@damox/api` 的 `migrate status`、`grant-admin`、`revoke-admin`、`recount`、`pause-uploads`、`resume-uploads`、`ping`；`@damox/jobs` 的 `status`、`dead`、`retry`、`pause`、`resume`、`backup status`（不带 `--list`） | `DATABASE_URL` |
 | 会执行后台任务逻辑的：`@damox/jobs` 的 `drain`、`reconcile`、`gc`、`watch`、`maintenance` | **与线上完全相同的一整套**：`DAMOX_ENV=production`、`PUBLIC_BASE_URL`、`DATABASE_URL`、`S3_*`、`MONTHLY_BUDGET_USD`、`STORAGE_HARD_CAP_BYTES`、`ALERT_WEBHOOK_URL`，以及线上改过的所有限额与有效期变量 |
 | 对象备份的：`@damox/jobs` 的 `backup run`、`backup restore`、`backup verify`、`backup prune-unknown`、`backup status --list` | 上一行的整套，再加备份桶的 `BACKUP_S3_ENDPOINT`、`BACKUP_S3_BUCKET`、`BACKUP_S3_ACCESS_KEY_ID`、`BACKUP_S3_SECRET_ACCESS_KEY`，以及线上设过的 `BACKUP_S3_REGION`、`BACKUP_S3_KEY_PREFIX`、`BACKUP_RETENTION_DAYS`。备份凭证平时只在 worker 上，不在网页的部署里（3.5 节） |
+| 只对着桶的：`@damox/jobs` 的 `storage-probe`（核对一个桶是不是按应用依赖的方式工作，见 [infra/r2/README.md](../infra/r2/README.md) 第 4 节） | `DAMOX_ENV`、`PUBLIC_BASE_URL`、`S3_*`；带 `--backup` 时是 `BACKUP_S3_*`。不需要数据库，不读写应用的数据，只在 `probe/` 前缀下建对象并在结束时清掉 |
 
 第二、三类不能缺变量，因为这些命令按**执行它的那个进程**的配置做决定：
 

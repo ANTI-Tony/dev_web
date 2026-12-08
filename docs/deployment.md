@@ -4,11 +4,11 @@
 
 > **现状（2026-12-08）**
 >
-> - Vercel 项目 `damox-dev` 已经连接 GitHub 仓库（生产分支 `main`，推送即发布）并且已经部署，线上地址是 <https://damox-dev.vercel.app>。生产环境里设置了 `APP_SECRET` 和 `CRON_SECRET`。
+> - Vercel 项目 `damox-dev` 已经连接 GitHub 仓库（生产分支 `main`，推送即发布）并且已经部署。线上地址是 <https://damox.dev>，`www.damox.dev` 和 Vercel 分配的 `damox-dev.vercel.app` 都跳转到它（第 9 节）。生产环境里设置了 `APP_SECRET` 和 `CRON_SECRET`。
 > - **数据库已经接入**：Neon 的免费档，经 Vercel 的集成创建，只连接到 Production 环境，迁移已经执行。线上的 `/api/v1/readyz` 显示 `database: ok`，仓库列表接口返回空列表。它的限制和上线前要做的事在第 4 节。
-> - **GitHub 登录已经接入**：OAuth 应用的回调地址是 Vercel 分配的地址，管理员名单里有一个账号，注册关闭。登录跳转的参数在线上核对过；真实账号的实际登录还没有记录（第 6 节）。
-> - 对象存储还没有接入；域名 `damox.dev` 还没有购买，所以线上地址是 Vercel 分配的。站点可以浏览，但还不能上传和下载，页面会如实说明哪一部分没有接入。
-> - 本文第 2 节的项目设置、第 4 节「现在用的库」、第 10 节表格里「还没有接入时」一列，是在线上核对过的。第 6 节的登录应用按步骤配置过（实际登录除外）。第 5 节和第 7 到 9 节凡是需要云端凭证的步骤都**没有实际执行过**；第一次执行时，把结果记进 [acceptance.md](acceptance.md) 的待验证项。
+> - **GitHub 登录已经接入**：管理员名单里有一个账号，注册关闭。登录跳转的参数在线上核对过。换域名之后，GitHub 应用里登记的回调地址要由应用的所有者改成新域名，改之前登录会在 GitHub 那一步失败；真实账号的实际登录还没有记录（第 6 节）。
+> - **对象存储已经接入**：Cloudflare R2 的生产桶，跨域规则在控制台里配置；应用会发出的每一种请求用存储探测在这个桶上核对过（第 5 节）。还没有经浏览器实际上传过文件。没有备份桶，没有 worker，单文件上限暂时是 2 GiB（第 7 节）。
+> - 本文第 2 节的项目设置、第 4 节「现在用的库」、第 5 节的生产桶、第 9 节的域名、第 10 节的检查，是在线上核对过的。第 6 节的登录应用按步骤配置过（实际登录除外）。第 5 节的备份桶、第 7 节的 worker、第 8 节**没有实际执行过**；第一次执行时，把结果记进 [acceptance.md](acceptance.md) 的待验证项。
 
 环境变量的完整清单、默认值和含义在 [.env.example](../.env.example)，本文只说每个变量在部署时从哪里来、设在哪里。
 
@@ -200,6 +200,25 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO da
 
 `S3_REGION` 不用设（默认 `auto`）。跨域规则里的站点来源必须和 `PUBLIC_BASE_URL` 一致，换域名之后要重新应用。
 
+填好之后在自己的机器上执行一次存储探测。它用应用自己的存储客户端，把应用会发出的每一种请求在这个桶上走一遍（直传、跨域、签名约束、合并、读取、下载、中止），结束时清掉自己建的对象；有不通过的项时退出码为 1：
+
+```sh
+# 需要 DAMOX_ENV、PUBLIC_BASE_URL 和 S3_*，不需要数据库
+npm run -w @damox/jobs cli -- storage-probe
+```
+
+它核对的内容和怎么读输出，见 [infra/r2/README.md](../infra/r2/README.md) 第 4 节。换桶、换令牌、改跨域规则之后都重跑一次。
+
+### 现在的生产桶
+
+2026-12-08 接入。私有桶，位置在大洋洲；运行时令牌只限这一个桶。四个变量设在 Vercel 的 Production 环境里，另外设了 `LIMIT_MAX_FILE_BYTES=2147483648`（没有 worker，见第 7 节）。跨域规则在控制台里配置，放行 `https://damox.dev`；旧地址 `https://damox-dev.vercel.app` 也还在名单里，它现在只做跳转，可以去掉。存储探测 37 项全部通过。
+
+还没有做的：
+
+- 生命周期规则没有核对过。运行时令牌读不了桶的配置；在控制台的桶设置里把「中止未完成的分片上传」确认成 9 天（理由见 [infra/r2/README.md](../infra/r2/README.md) 第 3 节）。
+- 桶和函数不在同一个地区（函数和数据库在美国东部）。浏览器的上传下载不受影响，校验时函数要跨地区读整个文件，速度没有测过，见第 7 节。R2 没有给已有的桶换位置的操作；按 Cloudflare 的文档，同名的桶删掉重建也还在原来的位置，要换位置只能用新的名字建桶，再把对象迁过去。
+- 预发布环境没有桶。
+
 ### 备份桶
 
 规格要求有一份权限独立的对象备份。做法、命令和演练在[恢复手册](runbook-recovery.md)第 3.5 节，这里只说部署时要做的：
@@ -231,7 +250,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO da
 | Homepage URL | `PUBLIC_BASE_URL` 的值 |
 | Authorization callback URL | `<PUBLIC_BASE_URL>/api/v1/auth/callback/github` |
 
-例如站点地址是 `https://damox.dev` 时，回调地址是 `https://damox.dev/api/v1/auth/callback/github`。域名还没有买时，用 Vercel 分配的地址：`https://damox-dev.vercel.app/api/v1/auth/callback/github`。
+生产环境的站点地址是 `https://damox.dev`，所以 Homepage URL 填 `https://damox.dev`，回调地址填 `https://damox.dev/api/v1/auth/callback/github`。这两项只能由应用的所有者在 GitHub 的网页上改，没有接口可以代劳。回调地址和站点地址对不上时，GitHub 会在授权那一步提示回调地址与这个应用不符，登录走不下去。
 
 创建后把 Client ID 和生成的 Client Secret 填进 `GITHUB_CLIENT_ID`、`GITHUB_CLIENT_SECRET`。
 
@@ -286,7 +305,7 @@ curl -s https://api.github.com/users/<GitHub 登录名>    # 返回内容里的 
 LIMIT_MAX_FILE_BYTES=2147483648
 ```
 
-> 待验证：Vercel 函数里从 R2 读取文件的实际速度还没有测过。接入 R2 之后用一个接近上限的真实文件测一次，再决定上限。
+> 待验证：Vercel 函数里从 R2 读取文件的实际速度还没有测过。现在的生产桶在大洋洲，函数在美国东部，读取要跨地区，更需要实测。第一次上传真实模型之后，看 `jobs` 表里 `verify_upload` 那一条从开始到结束用了多久（`npm run -w @damox/jobs cli -- status` 看有没有积压和死信），按文件大小算出速度，再决定上限。速度不到每秒 16 MiB 时，要么把上限再调小，要么用新的桶名在美国东部建桶并迁移，要么部署一个 worker。
 
 ### 方式二：常驻的容器 worker
 
@@ -341,15 +360,26 @@ docker build -f services/jobs/Dockerfile -t damox-jobs .
 
 ## 9. 域名与收录
 
-**域名。** `damox.dev` 还没有购买。在那之前，生产地址是 `https://damox-dev.vercel.app`，上面各处的「站点地址」都填它。买下域名之后：
+**域名。** `damox.dev` 在 2026-12-08 买下（在 Vercel 上注册，解析也在 Vercel），已经绑定到项目：
 
-1. 在 Vercel 项目的 Domains 里添加域名，按提示配置 DNS。
-2. 把 `PUBLIC_BASE_URL` 改成 `https://damox.dev`。
-3. 把 GitHub OAuth 应用的回调地址改成 `https://damox.dev/api/v1/auth/callback/github`。
-4. 用新的来源重新应用 R2 的跨域规则（`SITE_ORIGINS=https://damox.dev sh infra/r2/apply.sh`）。
-5. 重新部署，然后把第 10 节的检查再做一遍，另外核对一次登录、一次上传。
+| 域名 | 作用 |
+|---|---|
+| `damox.dev` | 主域名，也是 `PUBLIC_BASE_URL` 的取值 |
+| `www.damox.dev` | 308 跳转到主域名的同一路径 |
+| `damox-dev.vercel.app` | Vercel 分配的地址，308 跳转到主域名的同一路径 |
 
-如果同时使用 `www.damox.dev`，在 Vercel 里把它设成跳转到主域名。不跳转而是直接提供服务的话，要把它加进 `ALLOWED_ORIGINS` 和 R2 的跨域规则，否则从那个域名发出的写操作和直传会被拒绝。
+换域名要做的事按下面的顺序。这一次第 1、2、4、5 步已经做完并核对过；第 3 步要应用的所有者去做，第 6 步里的登录和上传排在它后面。
+
+1. 在 Vercel 项目的 Domains 里添加域名。域名不在 Vercel 上注册时，按提示配置 DNS。
+2. 把 `PUBLIC_BASE_URL` 改成新地址，重新部署。
+3. 把 GitHub OAuth 应用的 Homepage URL 和回调地址改成新域名（第 6 节）。
+4. 把新的来源加进 R2 的跨域规则（在控制台里改，或者 `SITE_ORIGINS=https://damox.dev sh infra/r2/apply.sh`），然后执行第 5 节的存储探测确认。
+5. 把旧地址设成跳转到新域名。来源校验只认 `PUBLIC_BASE_URL`（和 `ALLOWED_ORIGINS`），旧地址上的页面发出的写操作会被拒绝，所以不要让两个地址同时提供服务。
+6. 把第 10 节的检查再做一遍，另外核对一次登录、一次上传。
+
+不想跳转、要让 `www.damox.dev` 这样的第二个域名直接提供服务的话，要把它加进 `ALLOWED_ORIGINS` 和 R2 的跨域规则，否则从那个域名发出的写操作和直传会被拒绝。
+
+**跳转不影响定时器。** Vercel 的定时器不经过域名，它调用的是生产部署自己的地址（`<项目>-<编号>-<团队>.vercel.app`），而且不跟随跳转。旧地址改成跳转之后手动触发过一次（`vercel crons run /api/internal/cron`），请求记录里的主机名是部署自己的地址，返回 200，任务照常入队并执行。改动之后按计划时间自动触发的那一次还没有看到记录；每天 19 点（UTC）之后在 Vercel 项目的 Cron Jobs 页面可以看到。如果以后在程序里加「不是主域名就跳转」的逻辑，要把 `/api/internal/cron` 排除在外，否则定时器拿到的是跳转，后台任务就不执行了。
 
 **收录。** `SITE_INDEXABLE` 不设置时，`/robots.txt` 禁止抓取整站，页面带 `noindex`，站点地图是空的。真实链路验收通过之前保持这样。打开的步骤在[上线手册](runbook-launch.md)。预览环境永远不要设置它。
 
@@ -379,6 +409,6 @@ curl -s -H "Authorization: Bearer <CRON_SECRET 的值>" "$BASE/api/internal/cron
 | 定时入口，不带凭证 | 401 | 没有设置 `CRON_SECRET` 时是 503 |
 | 定时入口，带凭证 | 200，`{"ok":true,"result":{…}}`，`result.paused` 为 `false` | 没有数据库时 `result` 为 `null` |
 
-接入全部完成后，再用浏览器走一遍：GitHub 登录 → 新建仓库 → 上传一个文件（看到校验通过）→ 发布 → 退出登录后匿名下载并核对 SHA-256 → 另一个账号搜索并点星。对象存储和签名的专项检查在 [infra/r2/README.md](../infra/r2/README.md) 第 4 节。
+接入全部完成后，再用浏览器走一遍：GitHub 登录 → 新建仓库 → 上传一个文件（看到校验通过）→ 发布 → 退出登录后匿名下载并核对 SHA-256 → 另一个账号搜索并点星。对象存储和签名的专项检查（存储探测）在第 5 节和 [infra/r2/README.md](../infra/r2/README.md) 第 4 节。
 
 日志在 Vercel 项目的 Logs 里。每个接口请求有一行 JSON，字段是 `requestId`、`method`、`route`、`path`、`status`、`durationMs`；响应头 `X-Request-Id` 里是同一个编号，用户报告问题时可以凭它找到对应的日志。日志里的令牌、Cookie 和签名参数会被隐去。

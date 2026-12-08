@@ -1,0 +1,33 @@
+{
+  "name": "@damox/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "damox.dev API 服务：鉴权、配额、分片签名、版本提交、星标与审计",
+  "exports": {
+    ".": "./src/index.ts",
+    "./migrate": "./src/db/migrate.ts",
+    "./testing": "./src/testing/index.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
+    "cli": "tsx src/cli.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node ../../scripts/run-tests.mjs --serial src test",
+    "test:unit": "node ../../scripts/run-tests.mjs src"
+  },
+  "dependencies": {
+    "@damox/contracts": "*",
+    "@hono/node-server": "^2.1.11",
+    "hono": "^4.13.23",
+    "jose": "^6.3.0",
+    "kysely": "0.28.20",
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "ajv": "^8.20.0"
+  }
+}

@@ -22,8 +22,14 @@
  *                                                                   把主桶里缺失的对象从备份复制回去；--dry-run 只列出将要取回的
  *   npm run -w @damox/jobs cli -- backup prune-unknown --older-than-days N [--dry-run]
  *                                                                   清掉备份桶里数据库不认识的旧对象
+ *
+ * 存储探测（只需要 S3_*，不需要数据库；--backup 时需要 BACKUP_S3_*）：
+ *   npm run -w @damox/jobs cli -- storage-probe [--origin <站点来源>] [--backup]
+ *                                                                   在真实的桶上把应用会发出的每一种请求走一遍，核对它依赖的行为，
+ *                                                                   结束时清掉自己建的对象。接入新桶、换令牌之后执行；
+ *                                                                   有不通过的项时退出码为 1
  */
-import { createContext, loadConfig } from '@damox/api';
+import { S3ObjectStore, createContext, loadConfig } from '@damox/api';
 import { backupStatus, pruneUnknown, restoreFromBackup, runBackup, verifyBackup } from './backup';
 import { drainOnce } from './drain';
 import { jobsPaused, setJobsPaused } from './flags';
@@ -32,6 +38,7 @@ import { maintenance } from './handlers/maintenance';
 import { reconcileStorage } from './handlers/reconcile';
 import { watch } from './handlers/watch';
 import { retryDead } from './queue';
+import { runStorageProbe } from './storage-probe';
 
 const print = (line: string) => process.stdout.write(`${line}\n`);
 const printJson = (value: unknown) => print(JSON.stringify(value, null, 2));
@@ -48,6 +55,26 @@ async function main(): Promise<void> {
     return;
   }
   const config = loadConfig(process.env);
+  if (command === 'storage-probe') {
+    // 只对着桶，不需要数据库。
+    const backup = args.includes('--backup');
+    const target = backup ? config.backup : config.storage;
+    if (!target) fail(backup ? '没有配置备份桶（BACKUP_S3_*）。' : '没有配置对象存储（S3_*）。');
+    const originAt = args.indexOf('--origin');
+    if (originAt >= 0 && !args[originAt + 1]) fail('--origin 后面要跟站点的来源，例如 https://damox.dev。');
+    // 备份桶不经过浏览器，不核对跨域。
+    const origin = backup ? undefined : originAt >= 0 ? args[originAt + 1] : new URL(config.publicBaseUrl).origin;
+    const result = await runStorageProbe(new S3ObjectStore(target, { timeoutMs: 10 * 60_000 }), {
+      origin,
+      expectForeignOriginBlocked: config.env === 'staging' || config.env === 'production',
+    });
+    for (const item of result.checks) print(`${item.ok ? '通过' : '失败'}  ${item.name}${item.detail ? `  [${item.detail}]` : ''}`);
+    for (const note of result.notes) print(`注意  ${note}`);
+    const failed = result.checks.filter((item) => !item.ok).length;
+    print(failed === 0 ? `全部通过（${result.checks.length} 项）` : `有 ${failed} 项没有通过`);
+    if (failed > 0) process.exitCode = 1;
+    return;
+  }
   if (!config.database.url) fail('需要设置 DATABASE_URL。');
   const ctx = createContext(config);
   try {

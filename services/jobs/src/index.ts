@@ -29,3 +29,5 @@ export { handleDead, runNext } from './runner';
 export type { RunOptions, RunOutcome, RunResult, StopReason } from './runner';
 export { SCHEDULE, enqueueDue, slotOf } from './scheduler';
 export type { ScheduleEntry } from './scheduler';
+export { runStorageProbe } from './storage-probe';
+export type { ProbeCheck, ProbeOptions, ProbeResult } from './storage-probe';

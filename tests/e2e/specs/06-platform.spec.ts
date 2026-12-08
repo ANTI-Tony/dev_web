@@ -3,7 +3,7 @@
  * 账号资料／退出／注销，以及命令行下载脚本（用真实的 curl 跑一遍并核对 SHA-256）。
  */
 import { execFile } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, test } from '@playwright/test';
@@ -198,11 +198,16 @@ test.describe('平台', () => {
     expect(script).toContain(`${API_URL}/releases/`);
     expect(script).toContain(weights.sha256);
 
+    // 保存目录和建议的脚本文件名用的是地址里的名字（全小写），不是带大写的显示名。
+    expect(script).toContain(`默认保存到 ./${slug}-v1.0.0`);
+    await expect(page.getByTestId('cli-download')).toContainText(`sh download-${slug}-v1.0.0.sh`);
+
     const dir = scratchDir();
     const file = join(dir, 'download.sh');
     writeFileSync(file, script);
     const first = await run('sh', [file], { cwd: dir, timeout: 120_000 });
     const target = join(dir, `${slug}-v1.0.0`);
+    expect(readdirSync(dir).sort(), '只多出一个保存目录，名字与地址里的一致').toEqual([`${slug}-v1.0.0`, 'download.sh'].sort());
     expect(await sha256OfFile(join(target, weights.name))).toBe(weights.sha256);
     expect(await sha256OfFile(join(target, 'configs/config.json'))).toBe(config.sha256);
     expect(await sha256OfFile(join(target, 'LICENSE'))).toBe(nested.sha256);

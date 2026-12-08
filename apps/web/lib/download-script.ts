@@ -19,6 +19,7 @@ export interface DownloadScriptInput {
   apiBaseUrl: string;
   releaseId: string;
   owner: string;
+  /** 仓库在地址里的名字（slug），不是显示名。 */
   repo: string;
   version: string;
   /** 这个版本的永久链接。 */

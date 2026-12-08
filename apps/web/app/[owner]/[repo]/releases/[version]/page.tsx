@@ -58,7 +58,9 @@ export default async function ReleasePage({ params }: { params: Params }) {
           apiBaseUrl: `${getBackendPublicUrl()}/api/v1`,
           releaseId: release.id,
           owner,
-          repo: repo.name,
+          // 用地址里的名字（小写、只有字母数字和连字符）而不是显示名：保存目录和脚本文件名才是确定的，
+          // 显示名是中文或带大写时也一样，在区分大小写的文件系统上不会对不上。
+          repo: slug,
           version: release.version,
           permalink,
           files,
@@ -127,7 +129,7 @@ export default async function ReleasePage({ params }: { params: Params }) {
           <h3 id="download-title">下载</h3>
           <DownloadAll releaseId={release.id} files={files} totalSizeBytes={release.totalSizeBytes} />
           {cli && release.version ? (
-            <CliDownload script={cli.script} fileName={scriptFileName(repo.name, release.version)} skipped={cli.skipped} />
+            <CliDownload script={cli.script} fileName={scriptFileName(slug, release.version)} skipped={cli.skipped} />
           ) : null}
         </section>
       ) : null}

@@ -1,0 +1,347 @@
+/**
+ * 平台层面的验收：安全响应头与 Cookie、接口文档与错误格式、法律页面、
+ * 账号资料／退出／注销，以及命令行下载脚本（用真实的 curl 跑一遍并核对 SHA-256）。
+ */
+import { execFile } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { expect, test } from '@playwright/test';
+import { Api } from '../lib/api';
+import { openSession, signIn, type Session } from '../lib/app';
+import { API_URL, BASE_URL, account, unique } from '../lib/env';
+import { ggufFile, scratchDir, sha256OfFile, textFile } from '../lib/files';
+
+const run = promisify(execFile);
+const owner = account('pf-owner');
+const repoName = unique('Cli-Model');
+const slug = repoName.toLowerCase();
+const repoPath = `/${owner.handle}/${slug}`;
+
+test.describe.configure({ mode: 'serial' });
+
+test.describe('平台', () => {
+  let o: Session;
+  const weights = ggufFile('cli-model.gguf', { megabytes: 6 });
+  const config = textFile('config.json', '{"architecture":"tiny"}\n');
+  const nested = textFile('LICENSE', 'Apache License 2.0（测试用占位文本）\n');
+
+  test.beforeAll(async ({ browser }) => {
+    o = await openSession(browser, owner);
+    await o.api.publishRepo({
+      name: repoName,
+      summary: '命令行下载用例',
+      version: 'v1.0.0',
+      files: [
+        { path: weights.name, bytes: weights.bytes },
+        { path: 'configs/config.json', bytes: config.bytes },
+        { path: nested.name, bytes: nested.bytes },
+      ],
+    });
+  });
+
+  test.afterAll(async () => {
+    await o?.context.close();
+  });
+
+  test('健康检查、站点信息与接口文档', async ({ request }) => {
+    const health = await request.get('/healthz');
+    expect(health.status()).toBe(200);
+    expect(await health.json()).toMatchObject({ status: 'ok', database: 'ok', storage: 'configured' });
+
+    const meta = await (await request.get(`${API_URL}/meta`)).json();
+    expect(meta.features).toMatchObject({ storageConfigured: true });
+    expect(meta.limits.maxFilesPerRelease).toBeGreaterThan(0);
+
+    const openapi = await (await request.get(`${API_URL}/openapi.json`)).json();
+    expect(openapi.openapi).toMatch(/^3\.1/);
+    const operations = Object.values(openapi.paths as Record<string, Record<string, unknown>>).flatMap((item) => Object.keys(item));
+    expect(operations.length).toBe(51);
+    expect(openapi.paths['/releases/{id}/files/{fileId}/content']).toBeTruthy();
+  });
+
+  test('安全响应头：页面与接口都带上，脚本只允许带一次性标记的', async ({ request }) => {
+    const pages = [await request.get('/explore'), await request.get(repoPath), await request.get('/login')];
+    const nonces = new Set<string>();
+    for (const response of pages) {
+      const headers = response.headers();
+      expect(headers['x-content-type-options']).toBe('nosniff');
+      expect(headers['x-frame-options']).toBe('DENY');
+      expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+      expect(headers['cross-origin-opener-policy']).toBe('same-origin');
+      expect(headers['permissions-policy']).toContain('camera=()');
+      const csp = headers['content-security-policy'] ?? '';
+      for (const directive of ["default-src 'self'", "object-src 'none'", "frame-ancestors 'none'", "base-uri 'self'", "form-action 'self'"]) {
+        expect(csp, directive).toContain(directive);
+      }
+      expect(csp).not.toContain("'unsafe-inline'");
+      expect(csp).not.toContain("'unsafe-eval'");
+      const nonce = csp.match(/'nonce-([^']+)'/)?.[1];
+      expect(nonce, '每次响应一个新的标记').toBeTruthy();
+      nonces.add(nonce!);
+      // 页面里的内联脚本都带着这个标记。
+      const html = await response.text();
+      const inline = [...html.matchAll(/<script(?![^>]*\ssrc=)([^>]*)>/g)].map((match) => match[1] ?? '');
+      for (const attributes of inline) expect(attributes, '内联脚本必须带 nonce').toContain(`nonce="${nonce}"`);
+      // 带登录状态的页面不进共享缓存。
+      expect(headers['cache-control']).toMatch(/private|no-store/);
+    }
+    expect(nonces.size).toBe(pages.length);
+
+    const api = await request.get(`${API_URL}/repos`);
+    expect(api.headers()['x-content-type-options']).toBe('nosniff');
+    expect(api.headers()['x-request-id']).toMatch(/^req_/);
+  });
+
+  test('会话 Cookie 只有服务端能读，登录回调校验 state', async ({ browser }) => {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    const user = account('pf-cookie');
+    const setCookies: string[] = [];
+    page.on('response', (response) => {
+      void response.headersArray().then((headers) => {
+        for (const header of headers) if (header.name.toLowerCase() === 'set-cookie') setCookies.push(header.value);
+      });
+    });
+    await signIn(page, user);
+    const cookies = await context.cookies(BASE_URL);
+    const session = cookies.find((cookie) => cookie.name.endsWith('damox_session'));
+    expect(session, '登录后有会话 Cookie').toBeTruthy();
+    expect(session!.httpOnly).toBe(true);
+    expect(session!.sameSite).toBe('Lax');
+    expect(session!.path).toBe('/');
+    // 页面脚本读不到它。
+    expect(await page.evaluate(() => document.cookie)).not.toContain('damox_session');
+    // 值是不透明的随机串，不含用户信息。
+    expect(session!.value).not.toContain(user.handle);
+    expect(session!.value.length).toBeGreaterThanOrEqual(32);
+
+    // 伪造的回调（没有对应的 state）不会建立会话。
+    const forged = await context.request.get(`${API_URL}/auth/callback/local?code=forged&state=forged`, { maxRedirects: 0 });
+    expect([302, 400, 422]).toContain(forged.status());
+    if (forged.status() === 302) expect(forged.headers().location).toMatch(/\/login\?.*error=/);
+    await context.close();
+  });
+
+  test('接口的错误格式统一：编码、说明、请求编号，校验错误指出字段', async () => {
+    const missing = await o.api.failure('GET', '/no-such-endpoint');
+    expect(missing.status).toBe(404);
+    expect(missing.body?.error.requestId).toMatch(/^req_/);
+
+    const invalid = await o.api.failure('POST', '/repos', { body: { name: 'x'.repeat(101), summary: 'y'.repeat(201), task: 'nonsense' } });
+    expect(invalid.status).toBe(422);
+    expect(invalid.body?.error.code).toBeTruthy();
+    const paths = (invalid.body?.error.issues ?? []).map((issue) => issue.path);
+    expect(paths.sort(), JSON.stringify(invalid.body)).toEqual(['name', 'summary', 'task']);
+    // 说明是中文的，能直接展示给用户。
+    for (const issue of invalid.body?.error.issues ?? []) expect(issue.message).toMatch(/[\u4e00-\u9fff]/);
+    // 仓库名的规则（字符集、保留字）由服务端判断并用中文说明。
+    const badName = await o.api.failure('POST', '/repos', { body: { name: 'bad name!', summary: '名字不合规', task: 'other' } });
+    expect(badName.status).toBe(422);
+    expect(badName.message).toMatch(/仓库名|字母|字符/);
+
+    // 保留字和已占用的名字。
+    expect((await o.api.failure('POST', '/repos', { body: { name: slug, summary: '重名', task: 'other' } })).status).toBe(409);
+    const stale = await o.api.failure('PATCH', `/repos/${(await o.api.getRepo(owner.handle, slug)).id}`, { body: { summary: '没带版本戳' } });
+    expect(stale.code).toBe('precondition_required');
+  });
+
+  test('搜索引擎：不开放收录的环境整站屏蔽；开放收录时只放出公开内容', async ({ request }) => {
+    const robots = await (await request.get('/robots.txt')).text();
+    const sitemap = await (await request.get('/sitemap.xml')).text();
+    const html = await (await request.get(repoPath)).text();
+    expect(html).toContain(`<link rel="canonical" href="${BASE_URL}${repoPath}"`);
+    expect(sitemap).not.toContain('/draft');
+    expect(sitemap).not.toContain('/admin');
+
+    // 是否开放收录由部署时的 SITE_INDEXABLE 决定；两种情况都要自洽。
+    const indexable = !/^Disallow: \/\s*$/m.test(robots);
+    if (!indexable) {
+      expect(sitemap).not.toContain('<loc>');
+      expect(html).toMatch(/<meta name="robots" content="noindex/);
+    } else {
+      expect(robots).toContain('Sitemap:');
+      for (const path of ['/api/', '/admin', '/settings', '/new']) expect(robots).toContain(`Disallow: ${path}`);
+      expect(sitemap).toContain(`${repoPath}</loc>`);
+      expect(sitemap).toContain('/explore</loc>');
+      expect(html).toMatch(/<meta name="robots" content="index, follow/);
+      // 登录、草稿、管理这些页面即使开放收录也不让收录。
+      for (const path of ['/login', '/new', '/admin']) {
+        expect(await (await request.get(path)).text(), path).toMatch(/<meta name="robots" content="noindex/);
+      }
+    }
+  });
+
+  test('法律页面：条款、隐私说明、许可证说明写明运营者、联系方式和保留期限', async ({ page }) => {
+    await page.goto('/terms');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('服务条款');
+    await expect(page.locator('main')).toContainText('端到端测试');
+    await expect(page.locator('main')).toContainText('abuse@example.test');
+    await page.goto('/privacy');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('隐私');
+    await expect(page.locator('main')).toContainText('端到端测试');
+    await expect(page.locator('main')).toContainText(/\d+ 天/);
+    await page.goto('/licenses');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('许可证');
+    for (const id of ['Apache-2.0', 'MIT', 'CC-BY-NC-4.0']) await expect(page.locator('main')).toContainText(id);
+    // 每个页面的页脚都能找到这些入口和举报渠道。
+    const footer = page.getByRole('contentinfo');
+    for (const name of ['服务条款', '隐私说明', '许可证说明', '举报内容']) await expect(footer.getByRole('link', { name })).toBeVisible();
+  });
+
+  test('命令行下载：脚本用 curl 拿到全部文件并核对 SHA-256，重跑时跳过已下载的', async () => {
+    const page = o.page;
+    await page.goto(`${repoPath}/releases/v1.0.0`);
+    await page.getByTestId('cli-download').locator('summary').click();
+    const script = await page.getByTestId('cli-script').innerText();
+    expect(script).toContain('#!/bin/sh');
+    expect(script).toContain(`${API_URL}/releases/`);
+    expect(script).toContain(weights.sha256);
+
+    const dir = scratchDir();
+    const file = join(dir, 'download.sh');
+    writeFileSync(file, script);
+    const first = await run('sh', [file], { cwd: dir, timeout: 120_000 });
+    const target = join(dir, `${slug}-v1.0.0`);
+    expect(await sha256OfFile(join(target, weights.name))).toBe(weights.sha256);
+    expect(await sha256OfFile(join(target, 'configs/config.json'))).toBe(config.sha256);
+    expect(await sha256OfFile(join(target, 'LICENSE'))).toBe(nested.sha256);
+    expect(first.stdout + first.stderr).toMatch(/OK|成功|通过/);
+
+    // 再跑一次：大小已经对得上的文件不重新下载，校验仍然通过。
+    const again = await run('sh', [file], { cwd: dir, timeout: 120_000 });
+    expect(again.stdout + again.stderr).toContain('已存在');
+
+    // 本地文件被改动后，脚本以非零状态退出并指出是哪个文件。
+    const damaged = readFileSync(join(target, 'configs/config.json'));
+    damaged[0] = damaged[0]! ^ 0xff;
+    writeFileSync(join(target, 'configs/config.json'), damaged);
+    const failed = await run('sh', [file], { cwd: dir, timeout: 120_000 }).then(
+      () => null,
+      (error: { code?: number; stdout?: string; stderr?: string }) => error,
+    );
+    expect(failed, '校验不通过时脚本应当失败').not.toBeNull();
+    expect(`${failed!.stdout}${failed!.stderr}`).toContain('configs/config.json');
+
+    // 直接下载地址支持断点续传（Range）。
+    const release = await o.api.getRelease((await o.api.getRepo(owner.handle, slug)).latestReleaseId!);
+    const entry = release.manifest!.files.find((item) => item.path === weights.name)!;
+    const ranged = await run('curl', ['-sS', '-L', '-o', '/dev/null', '-w', '%{http_code} %{size_download}', '-r', '100-199', `${API_URL}/releases/${release.id}/files/${entry.id}/content`]);
+    expect(ranged.stdout.trim()).toBe('206 100');
+  });
+
+  test('下载地址是短期签名：有效期就是配置值，下架后旧地址最多残留这么久', async () => {
+    const meta = await o.api.call<{ limits: { downloadUrlTtlSeconds: number } }>('GET', '/meta');
+    const ttl = meta.limits.downloadUrlTtlSeconds;
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl, '签名地址的有效期不超过 15 分钟').toBeLessThanOrEqual(900);
+
+    const release = await o.api.getRelease((await o.api.getRepo(owner.handle, slug)).latestReleaseId!);
+    const entry = release.manifest!.files.find((item) => item.path === weights.name)!;
+    const grant = await o.api.call<{ url: string; expiresAt: string; sha256: string; sizeBytes: number }>('GET', `/releases/${release.id}/files/${entry.id}/download`);
+    const signed = new URL(grant.url);
+    expect(signed.searchParams.get('X-Amz-Expires')).toBe(String(ttl));
+    expect(signed.searchParams.get('X-Amz-SignedHeaders')).toBe('host');
+    const remaining = (Date.parse(grant.expiresAt) - Date.now()) / 1000;
+    expect(remaining).toBeGreaterThan(ttl - 60);
+    expect(remaining).toBeLessThanOrEqual(ttl + 5);
+    expect(grant.sha256).toBe(weights.sha256);
+    expect(grant.sizeBytes).toBe(weights.sizeBytes);
+
+    // 直接下载的入口跳到同样短期的地址；产品里的链接始终指向站内，不把签名地址写进页面。
+    const redirect = await o.api.raw('GET', `/releases/${release.id}/files/${entry.id}/content`);
+    expect(redirect.status()).toBe(302);
+    expect(new URL(redirect.headers().location!).searchParams.get('X-Amz-Expires')).toBe(String(ttl));
+    const html = await (await o.context.request.get(`${BASE_URL}${repoPath}/releases/v1.0.0`)).text();
+    expect(html).toContain(weights.name);
+    expect(html).not.toContain('X-Amz-Signature');
+
+    // 签名被改动的地址，存储直接拒绝。
+    signed.searchParams.set('X-Amz-Signature', '0'.repeat(64));
+    expect((await fetch(signed)).status).toBe(403);
+  });
+
+  test('个人资料：修改后出现在个人主页；退出登录后会话失效', async ({ browser }) => {
+    const user = account('pf-profile');
+    const session = await openSession(browser, user);
+    const page = session.page;
+    try {
+      await page.goto('/settings');
+      await page.fill('#account-name', '资料 用例');
+      await page.fill('#account-bio', '只在验收测试里出现的简介。');
+      await page.getByRole('button', { name: '保存', exact: false }).first().click();
+      await expect(page.getByText('个人资料已保存。')).toBeVisible();
+      await page.goto(`/u/${user.handle}`);
+      await expect(page.locator('main')).toContainText('资料 用例');
+      await expect(page.locator('main')).toContainText('只在验收测试里出现的简介。');
+
+      await page.getByRole('button', { name: new RegExp(`账号菜单（${user.handle}）`) }).click();
+      await page.getByRole('button', { name: '退出登录' }).click();
+      await expect(page.getByRole('link', { name: '登录' })).toBeVisible();
+      expect((await session.api.failure('GET', '/me')).status).toBe(401);
+      await page.goto('/settings');
+      await expect(page.getByRole('heading', { name: '需要先登录' })).toBeVisible();
+    } finally {
+      await session.context.close();
+    }
+  });
+
+  test('注销账号：名下的仓库、收藏和登录绑定一并清除', async ({ browser }) => {
+    const user = account('pf-leaver');
+    const session = await openSession(browser, user);
+    const page = session.page;
+    try {
+      const file = ggufFile('leaver.gguf', { label: 'leaver-xx' });
+      const published = await session.api.publishRepo({ name: unique('Leaving'), summary: '注销用例', files: [{ path: file.name, bytes: file.bytes }] });
+      const mine = `/${user.handle}/${published.repo.slug}`;
+      const target = await o.api.getRepo(owner.handle, slug);
+      await session.api.call('PUT', `/repos/${target.id}/star`);
+      expect((await o.api.getRepo(owner.handle, slug)).starCount).toBe(1);
+      const fileId = published.release.manifest!.files[0]!.id;
+
+      await page.goto('/settings');
+      await page.getByRole('button', { name: '删除我的账号' }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog.getByRole('button', { name: '永久删除账号' })).toBeDisabled();
+      await dialog.getByLabel(`输入你的用户名 ${user.handle} 以确认`).fill(user.handle);
+      await dialog.getByRole('button', { name: '永久删除账号' }).click();
+      await expect(page).toHaveURL(/\/explore/);
+      await expect(page.getByRole('link', { name: '登录' })).toBeVisible();
+
+      // 仓库、个人主页、下载都没有了；别人仓库上的星标数随之减少。
+      // 发布过的仓库留下「已被发布者删除」的说明（而不是装作从未存在），地址不会被别人接手。
+      const anonymousContext = await browser.newContext();
+      const anonymous = new Api(anonymousContext.request);
+      const gone = await anonymous.failure('GET', `/repos/${user.handle}/${published.repo.slug}`);
+      expect(gone.status).toBe(410);
+      expect(gone.code).toBe('repo_removed');
+      expect((await anonymous.failure('GET', `/users/${user.handle}`)).status).toBe(404);
+      expect([404, 410]).toContain((await anonymous.failure('GET', `/releases/${published.release.id}/files/${fileId}/download`)).status);
+      expect([404, 410]).toContain((await anonymous.raw('GET', `/releases/${published.release.id}/files/${fileId}/content`)).status());
+      const listed = await anonymous.call<{ items: Array<{ slug: string }> }>('GET', `/repos?q=${encodeURIComponent(published.repo.slug)}`);
+      expect(listed.items.map((item) => item.slug)).not.toContain(published.repo.slug);
+      await anonymousContext.close();
+
+      await page.goto(mine);
+      await expect(page.getByRole('heading', { name: '这个仓库已被发布者删除' })).toBeVisible();
+      await expect(page).toHaveTitle(/这个仓库已被发布者删除/);
+      expect((await page.goto(`/u/${user.handle}`))?.status()).toBe(404);
+      expect((await o.api.getRepo(owner.handle, slug)).starCount).toBe(0);
+      expect((await session.api.failure('GET', '/me')).status).toBe(401);
+
+      // 同一个外部身份再登录，得到的是一个全新的账号（需要重新注册）；原来的用户名保留，不能被人再次注册后冒充。
+      await page.goto('/login');
+      await page.getByTestId('login-local').click();
+      await page.fill('#sub', user.sub);
+      await page.getByRole('button', { name: '登录' }).click();
+      await expect(page).toHaveURL(/\/welcome/);
+      await page.fill('#signup-handle', user.handle);
+      await page.getByTestId('accept-terms').check();
+      await page.getByTestId('signup-form').getByRole('button', { name: '完成注册' }).click();
+      await expect(page.getByTestId('signup-form')).toContainText('这个用户名已经被使用');
+      await expect(page).toHaveURL(/\/welcome/);
+    } finally {
+      await session.context.close();
+    }
+  });
+});

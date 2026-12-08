@@ -1,0 +1,20 @@
+{
+  "name": "@damox/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "damox.dev 浏览器端到端测试与验收脚本",
+  "scripts": {
+    "e2e": "tsx run.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@damox/api": "*",
+    "@damox/contracts": "*",
+    "@damox/jobs": "*"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "jose": "^6.3.0"
+  }
+}

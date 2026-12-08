@@ -1,0 +1,24 @@
+{
+  "name": "@damox/jobs",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "damox.dev 异步任务：outbox 转发、持久队列、流式哈希与格式检查、过期清理与对账",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "dev": "tsx watch src/worker.ts",
+    "start": "node --import tsx src/worker.ts",
+    "cli": "tsx src/cli.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "node ../../scripts/run-tests.mjs --serial src test",
+    "test:unit": "node ../../scripts/run-tests.mjs src"
+  },
+  "dependencies": {
+    "@damox/api": "*",
+    "@damox/contracts": "*",
+    "kysely": "0.28.20",
+    "tsx": "^4.23.15"
+  }
+}

@@ -42,5 +42,7 @@ export {
 } from './domain/uploads';
 export type { CleanupResult, FinalizeResult, VerificationOutcome } from './domain/uploads';
 export { collectOpsStats, estimateStorageCostUsd, R2_PRICING } from './domain/stats';
+export { MetricsRecorder, METRIC_BUCKET_SECONDS, metricBucket, readMetricTotals } from './domain/metrics';
+export type { MetricName, MetricTotals } from './domain/metrics';
 export { recountAll } from './domain/recount';
 export type { QuotaDrift, RecountReport } from './domain/recount';

@@ -272,6 +272,16 @@ export const MULTIPART_LIMITS = {
 /** 一次最多签发的分片数。 */
 export const MAX_PARTS_PER_SIGN_REQUEST = 32;
 
+/** 运行状况的告警线：后台巡检和管理页的「运行状态」用同一组数字。 */
+export const OPS_ALERT_THRESHOLDS = {
+  /** API 错误率：近一段时间里请求不少于这么多次、其中服务端出错的占比达到这个比例。 */
+  apiErrorMinRequests: 20,
+  apiErrorRate: 0.05,
+  /** 分片失败率：近 24 小时上报的分片上传不少于这么多次、其中失败的占比达到这个比例。 */
+  partFailureMinAttempts: 50,
+  partFailureRate: 0.2,
+} as const;
+
 /** 发布后的 manifest 结构版本。 */
 export const MANIFEST_SCHEMA_VERSION = 1;
 

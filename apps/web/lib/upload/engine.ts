@@ -77,7 +77,11 @@ export interface UploadTransport {
   signParts(uploadId: string, partNumbers: number[]): Promise<SignedPart[]>;
   completeUpload(
     uploadId: string,
-    input: { sha256: string; parts?: Array<{ partNumber: number; etag: string }> },
+    input: {
+      sha256: string;
+      parts?: Array<{ partNumber: number; etag: string }>;
+      partStats?: { attempts: number; failures: number };
+    },
   ): Promise<UploadSession>;
   putPart(
     part: SignedPart,
@@ -246,6 +250,8 @@ export class UploadTask {
   private readonly confirmed = new Map<number, { sizeBytes: number; etag: string | null }>();
   private readonly inflight = new Map<number, number>();
   private readonly signed = new Map<number, SignedPart>();
+  /** 还没有上报给服务端的分片上传次数和其中失败的次数（断网和暂停不算）。 */
+  private readonly partStats = { attempts: 0, failures: 0 };
   /** 已经被某个上传通道领走、正在等地址的分片。 */
   private readonly awaitingSignature = new Set<number>();
   private signChain: Promise<unknown> = Promise.resolve();
@@ -570,11 +576,24 @@ export class UploadTask {
       this.check(signal);
       // 从这里起不再响应暂停：合并请求一旦发出就让它完成。
       this.setPhase('completing');
+      // 在重试之外取一次：同一个请求重发时内容不变。
+      const reported = { ...this.partStats };
+      const settleReport = () => {
+        this.partStats.attempts -= reported.attempts;
+        this.partStats.failures -= reported.failures;
+      };
       try {
         session = await this.callApi(signal, () =>
-          transport.completeUpload(this.uploadId!, { sha256: this.sha256!, parts: this.knownEtags(session.partCount) }),
+          transport.completeUpload(this.uploadId!, {
+            sha256: this.sha256!,
+            parts: this.knownEtags(session.partCount),
+            ...(reported.attempts > 0 ? { partStats: reported } : {}),
+          }),
         );
+        settleReport();
       } catch (error) {
+        // 服务端答复了（哪怕是拒绝），这一份就算报过了；没有答复的留到下一次。
+        if (error instanceof ApiError) settleReport();
         if (error instanceof ApiError && error.code === 'parts_incomplete') {
           this.confirmed.clear();
           session = await this.callApi(signal, () => transport.getUpload(this.uploadId!));
@@ -604,6 +623,11 @@ export class UploadTask {
             : '文件没有通过校验。'),
       retryable: false,
     });
+  }
+
+  private notePartFailure(): void {
+    this.partStats.attempts += 1;
+    this.partStats.failures += 1;
   }
 
   private knownEtags(partCount: number): Array<{ partNumber: number; etag: string }> | undefined {
@@ -778,6 +802,7 @@ export class UploadTask {
           },
         });
         this.inflight.delete(partNumber);
+        this.partStats.attempts += 1;
         this.confirmed.set(partNumber, { sizeBytes: expected, etag });
         this.deps.journal?.recordPart(session.id, partNumber, etag, env.now());
         if (attempt === 0) this.notePartSuccess();
@@ -789,6 +814,8 @@ export class UploadTask {
         this.emit();
         if (isAbort(error) || signal.aborted) throw new Aborted();
         const status = error instanceof PartPutError ? error.status : 0;
+        // 存储给了答复的失败都计入；没有答复的（status 为 0）要先排除断网和本地文件读不出来，在下面计。
+        if (status !== 0) this.notePartFailure();
         if (status === 401 || status === 403) {
           // 签名过期或失效：换一个新的地址再传。
           this.signed.delete(partNumber);
@@ -812,6 +839,7 @@ export class UploadTask {
               retryable: false,
             });
           }
+          this.notePartFailure();
         }
         attempt += 1;
         // 签名过期与并发无关；其余的失败（超时、连接被重置、存储侧繁忙）先少开一路。

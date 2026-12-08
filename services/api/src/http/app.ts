@@ -13,6 +13,7 @@ import { sql } from 'kysely';
 import { openapiDocument } from '@damox/contracts/openapi';
 import type { AppContext } from '../context';
 import { pgErrorCode } from '../db/connection';
+import { isServerError } from '../domain/metrics';
 import { randomToken } from '../lib/crypto';
 import { AppError, errors, isAppError } from '../lib/errors';
 import { adminHandlers } from '../modules/admin';
@@ -69,6 +70,8 @@ export interface AppOptions {
   mountPath?: string;
 }
 
+const PROBE_PATH = /\/(healthz|readyz)$/;
+
 export function createApp(ctx: AppContext, options: AppOptions = {}): Hono<HonoEnv> {
   const base = (options.mountPath ?? '').replace(/\/+$/, '');
   const app = new Hono<HonoEnv>();
@@ -106,6 +109,16 @@ export function createApp(ctx: AppContext, options: AppOptions = {}): Hono<HonoE
         ctx.log.warn('对象存储操作计数写入失败', { requestId, error });
       });
     }
+    // 运行计数：每个请求计一次，服务端出错的另计一次。没有接入数据库时不记；
+    // 探活请求不是用户的请求，也不记（它们失败与否由探活本身反映）。
+    if (ctx.config.database.url && !PROBE_PATH.test(c.req.path)) {
+      const at = ctx.now();
+      ctx.metrics.add('api.requests', at);
+      if (isServerError(c.res.status, c.get('errorCode'))) ctx.metrics.add('api.server_errors', at);
+      await ctx.metrics.flush(ctx.db, at).catch((error) => {
+        ctx.log.warn('运行计数写入失败', { requestId, error });
+      });
+    }
     ctx.log.info('request', {
       requestId,
       method: c.req.method,
@@ -141,6 +154,7 @@ export function createApp(ctx: AppContext, options: AppOptions = {}): Hono<HonoE
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? 'unknown';
     const appError = toAppError(error);
+    c.set('errorCode', appError.code);
     if (appError.status >= 500) {
       ctx.log.error('请求处理失败', {
         requestId,

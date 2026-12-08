@@ -5,6 +5,7 @@
 import { sql } from 'kysely';
 import type { Config } from './config';
 import { createDb, type Db } from './db/connection';
+import { MetricsRecorder } from './domain/metrics';
 import { errors } from './lib/errors';
 import { createLogger, type Logger } from './lib/logger';
 import { OPERATION_CLASS, S3ObjectStore, type ObjectStore, type StorageOperation } from './storage/s3';
@@ -56,6 +57,8 @@ export interface AppContext {
   now(): Date;
   hooks: Hooks;
   storageOps: StorageOpsRecorder;
+  /** 接口请求与分片上传的运行计数，随请求结束分批写入数据库。 */
+  metrics: MetricsRecorder;
   close(): Promise<void>;
 }
 
@@ -108,6 +111,7 @@ export function createContext(config: Config, options: ContextOptions = {}): App
     now: options.now ?? (() => new Date()),
     hooks: options.hooks ?? {},
     storageOps,
+    metrics: new MetricsRecorder(),
     close: closeDb,
   };
 }

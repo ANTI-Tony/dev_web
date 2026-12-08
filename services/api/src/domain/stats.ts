@@ -4,6 +4,7 @@
 import type { OpsStats } from '@damox/contracts';
 import type { AppContext } from '../context';
 import { uploadsPaused } from './flags';
+import { ratio, readMetricTotals } from './metrics';
 import { iso } from './repos';
 
 /**
@@ -24,6 +25,9 @@ export function estimateStorageCostUsd(input: { storedBytes: number; classA: num
   return Math.round(cost * 10_000) / 10_000;
 }
 
+/** 「近一段时间」的长度：巡检据此判断 API 错误率要不要告警。 */
+export const API_RECENT_WINDOW_MINUTES = 15;
+
 const secondsSince = (now: Date, then: Date | null | undefined): number | null =>
   then ? Math.max(0, Math.round((now.getTime() - then.getTime()) / 1000)) : null;
 
@@ -33,7 +37,13 @@ export async function collectOpsStats(ctx: AppContext): Promise<OpsStats> {
   const month = iso(now).slice(0, 7);
   const dayAgo = new Date(now.getTime() - 24 * 3600_000);
 
-  const [users, repos, blobs, reserved, uploads, failed, jobs, reports, ops, paused] = await Promise.all([
+  const recentSince = new Date(now.getTime() - API_RECENT_WINDOW_MINUTES * 60_000);
+  // 这个进程里还没写入的计数先写进去，读到的数字才包含刚刚发生的请求。
+  await ctx.metrics.flush(db, now, { force: true }).catch((error) => {
+    ctx.log.warn('运行计数写入失败', { error });
+  });
+
+  const [users, repos, blobs, reserved, uploads, failed, jobs, reports, ops, paused, recent, daily] = await Promise.all([
     db
       .selectFrom('users')
       .select((eb) => [
@@ -111,6 +121,8 @@ export async function collectOpsStats(ctx: AppContext): Promise<OpsStats> {
       .where('day', '>=', `${month}-01`)
       .executeTakeFirstOrThrow(),
     uploadsPaused(ctx, { fresh: true }),
+    readMetricTotals(db, recentSince),
+    readMetricTotals(db, dayAgo),
   ]);
 
   const liveBytes = Number(blobs.live);
@@ -133,6 +145,23 @@ export async function collectOpsStats(ctx: AppContext): Promise<OpsStats> {
       verifying: Number(uploads.verifying),
       oldestVerifyingSeconds: secondsSince(now, uploads.oldest_verifying),
       failedLast24h: Number(failed.n),
+      partAttemptsLast24h: daily['parts.attempts'],
+      partFailuresLast24h: Math.min(daily['parts.failures'], daily['parts.attempts']),
+      partFailureRate: ratio(daily['parts.failures'], daily['parts.attempts']),
+    },
+    api: {
+      recent: {
+        // 计数按格子累计，窗口从起点所在的那一格算起，实际长度在标称值和多一格之间。
+        windowMinutes: API_RECENT_WINDOW_MINUTES,
+        requests: recent['api.requests'],
+        serverErrors: Math.min(recent['api.server_errors'], recent['api.requests']),
+        errorRate: ratio(recent['api.server_errors'], recent['api.requests']),
+      },
+      last24h: {
+        requests: daily['api.requests'],
+        serverErrors: Math.min(daily['api.server_errors'], daily['api.requests']),
+        errorRate: ratio(daily['api.server_errors'], daily['api.requests']),
+      },
     },
     jobs: {
       queued: Number(jobs.queued),

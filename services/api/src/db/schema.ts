@@ -344,6 +344,13 @@ export interface StorageOpsTable {
   hits: Generated<number>;
 }
 
+export interface MetricCountersTable {
+  /** 5 分钟一格的起点（UTC）。 */
+  bucket_start: Timestamp;
+  name: string;
+  hits: Generated<number>;
+}
+
 export interface ReconciliationRunsTable {
   id: Serial;
   started_at: DefaultedTimestamp;
@@ -375,6 +382,7 @@ export interface Database {
   rate_limits: RateLimitsTable;
   system_flags: SystemFlagsTable;
   storage_ops: StorageOpsTable;
+  metric_counters: MetricCountersTable;
   reconciliation_runs: ReconciliationRunsTable;
 }
 

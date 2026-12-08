@@ -1,3 +1,4 @@
+import { OPS_ALERT_THRESHOLDS } from '@damox/contracts';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -6,7 +7,7 @@ import { Icon, type IconName } from '@/components/icons';
 import { RepoStateBadge } from '@/components/repo-list';
 import { EmptyState, Notice, Pager, StatePage } from '@/components/ui';
 import type { ApiFailure } from '@/lib/api-error';
-import { formatBytes, formatCount, formatDateTime, formatDuration } from '@/lib/format';
+import { formatBytes, formatCount, formatDateTime, formatDuration, formatRate } from '@/lib/format';
 import { REPORT_ACTION_LABEL, REPORT_STATUS_LABEL, reportCategoryLabel } from '@/lib/reports';
 import {
   adminGetStats,
@@ -575,7 +576,12 @@ function StatCard({ title, children, alert = false }: { title: string; children:
 }
 
 function StatsView({ stats }: { stats: OpsStats }) {
-  const { storage, uploads, jobs, cost } = stats;
+  const { storage, uploads, jobs, cost, api } = stats;
+  const apiAlert =
+    api.recent.requests >= OPS_ALERT_THRESHOLDS.apiErrorMinRequests && (api.recent.errorRate ?? 0) >= OPS_ALERT_THRESHOLDS.apiErrorRate;
+  const partAlert =
+    uploads.partAttemptsLast24h >= OPS_ALERT_THRESHOLDS.partFailureMinAttempts &&
+    (uploads.partFailureRate ?? 0) >= OPS_ALERT_THRESHOLDS.partFailureRate;
   const budgetShare = cost.budgetUsd ? cost.estimatedUsd / cost.budgetUsd : null;
   const capShare = storage.hardCapBytes ? (storage.liveBytes + storage.reservedBytes) / storage.hardCapBytes : null;
   return (
@@ -621,7 +627,11 @@ function StatsView({ stats }: { stats: OpsStats }) {
         </StatCard>
         <StatCard
           title="上传与校验"
-          alert={uploads.failedLast24h > 0 || (uploads.oldestVerifyingSeconds !== null && uploads.oldestVerifyingSeconds > 1800)}
+          alert={
+            uploads.failedLast24h > 0 ||
+            partAlert ||
+            (uploads.oldestVerifyingSeconds !== null && uploads.oldestVerifyingSeconds > 1800)
+          }
         >
           <dt>进行中的上传</dt>
           <dd>{uploads.active}</dd>
@@ -632,6 +642,29 @@ function StatsView({ stats }: { stats: OpsStats }) {
           </dd>
           <dt>近 24 小时失败</dt>
           <dd>{uploads.failedLast24h}</dd>
+          <dt>分片失败率（近 24 小时）</dt>
+          <dd data-testid="stat-part-failure-rate">
+            {formatRate(uploads.partFailureRate)}
+            {uploads.partAttemptsLast24h > 0
+              ? `（${formatCount(uploads.partAttemptsLast24h)} 次分片上传，失败 ${formatCount(uploads.partFailuresLast24h)} 次）`
+              : '（还没有上报）'}
+          </dd>
+        </StatCard>
+        <StatCard title="接口" alert={apiAlert}>
+          <dt>错误率（近 {api.recent.windowMinutes} 分钟）</dt>
+          <dd data-testid="stat-api-error-rate">
+            {formatRate(api.recent.errorRate)}
+            {api.recent.requests > 0
+              ? `（${formatCount(api.recent.requests)} 次请求，服务端出错 ${formatCount(api.recent.serverErrors)} 次）`
+              : '（没有请求）'}
+          </dd>
+          <dt>错误率（近 24 小时）</dt>
+          <dd>
+            {formatRate(api.last24h.errorRate)}
+            {api.last24h.requests > 0
+              ? `（${formatCount(api.last24h.requests)} 次请求，服务端出错 ${formatCount(api.last24h.serverErrors)} 次）`
+              : '（没有请求）'}
+          </dd>
         </StatCard>
         <StatCard title="后台任务" alert={jobs.dead > 0 || (jobs.oldestQueuedSeconds !== null && jobs.oldestQueuedSeconds > 900)}>
           <dt>排队</dt>
@@ -660,7 +693,7 @@ function StatsView({ stats }: { stats: OpsStats }) {
         </StatCard>
       </div>
       <p className="meta">
-        预算用到 80% 时通知负责人，到 100% 或存量达到硬上限时自动暂停新上传并保留已有下载。死信任务用运维命令查看和重试，见上线与恢复手册。
+        预算用到 80% 时通知负责人，到 100% 或存量达到硬上限时自动暂停新上传并保留已有下载。接口错误率只统计服务端出错（5xx），功能被主动停用时的答复不算；分片失败率来自浏览器在上传完成时的上报，断网和暂停不算。死信任务用运维命令查看和重试，见上线与恢复手册。
       </p>
     </div>
   );

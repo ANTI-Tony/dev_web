@@ -58,7 +58,8 @@ jobs:
           DATABASE_URL: postgres://damox@127.0.0.1:54329/damox_dev
         run: |
           npm run db:migrate
-          npm run db:rollback
+          # 全部回滚（每个迁移的回滚脚本都要跑到），再从头执行一遍。
+          npm run db:rollback -- 99
           npm run db:migrate
           npm run db:status
 

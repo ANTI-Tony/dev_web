@@ -46,6 +46,13 @@ export function formatDuration(seconds: number): string {
   return rest ? `${hours} 小时 ${rest} 分钟` : `${hours} 小时`;
 }
 
+/** 比例（0 到 1）写成百分数，保留一位小数；没有数据时显示破折号。 */
+export function formatRate(rate: number | null): string {
+  if (rate === null || !Number.isFinite(rate)) return '—';
+  const percent = Math.round(Math.min(1, Math.max(0, rate)) * 1000) / 10;
+  return `${percent}%`;
+}
+
 export function formatPercent(done: number, total: number): string {
   // 总量未知或数值不正常时显示 0%，不把 NaN 显示给人看。
   if (!(total > 0) || !Number.isFinite(done)) return '0%';

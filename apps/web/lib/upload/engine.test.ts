@@ -50,7 +50,13 @@ type PutOutcome = 'ok' | 'network' | number;
 /** 假服务端 + 假对象存储。 */
 class FakeBackend implements UploadTransport {
   readonly sessions = new Map<string, StoredSession>();
-  readonly log = { create: 0, get: 0, sign: [] as number[][], complete: [] as Array<{ parts?: unknown }>, put: [] as number[] };
+  readonly log = {
+    create: 0,
+    get: 0,
+    sign: [] as number[][],
+    complete: [] as Array<{ parts?: unknown; partStats?: { attempts: number; failures: number } }>,
+    put: [] as number[],
+  };
   /** 已有的内容：声明同样的摘要时直接复用。 */
   readonly known = new Set<string>();
   putPlan = new Map<number, PutOutcome[]>();
@@ -184,9 +190,13 @@ class FakeBackend implements UploadTransport {
 
   async completeUpload(
     uploadId: string,
-    input: { sha256: string; parts?: Array<{ partNumber: number; etag: string }> },
+    input: {
+      sha256: string;
+      parts?: Array<{ partNumber: number; etag: string }>;
+      partStats?: { attempts: number; failures: number };
+    },
   ): Promise<UploadSession> {
-    this.log.complete.push({ parts: input.parts });
+    this.log.complete.push({ parts: input.parts, ...(input.partStats ? { partStats: { ...input.partStats } } : {}) });
     this.fail('complete');
     const session = this.sessions.get(uploadId)!;
     const count = Math.ceil(session.sizeBytes / PART);
@@ -622,6 +632,86 @@ test('合并时发现缺片：重新核对并补传', async () => {
   assert.equal(h.backend.log.complete.length, 2);
   assert.deepEqual(h.backend.log.put, [1, 2, 3, 2]);
   assert.deepEqual(h.backend.assembled(h.task.snapshot.uploadId!), h.data);
+});
+
+test('合并时上报分片上传的次数和失败次数：存储拒绝、超时都算失败', async () => {
+  const h = harness(8, { partConcurrency: 1 });
+  h.backend.putPlan.set(2, ['network', 503, 403, 'ok']);
+  await h.task.start();
+  assert.equal(h.task.snapshot.phase, 'ready');
+  // 第 1 片一次传完；第 2 片失败三次后传完。
+  assert.deepEqual(h.backend.log.complete.map((call) => call.partStats), [{ attempts: 5, failures: 3 }]);
+});
+
+test('断网等待和用户暂停不算分片失败', async () => {
+  const h = harness(8, { partConcurrency: 1 });
+  h.backend.putPlan.set(1, ['network']);
+  h.env.setOnline(false);
+  const running = h.task.start();
+  await until(() => h.task.snapshot.phase === 'offline', '进入断网等待');
+  h.env.setOnline(true);
+  await running;
+  assert.equal(h.task.snapshot.phase, 'ready');
+  assert.deepEqual(h.backend.log.complete.map((call) => call.partStats), [{ attempts: 2, failures: 0 }]);
+
+  // 暂停打断正在传的分片：不计失败，也不计次数。
+  const paused = harness(8, { partConcurrency: 1 });
+  paused.backend.closeGate();
+  const first = paused.task.start();
+  await until(() => paused.backend.activePuts === 1, '第 1 片开始上传');
+  await paused.task.pause();
+  await first;
+  assert.equal(paused.task.snapshot.phase, 'paused');
+  paused.backend.gate = null;
+  await paused.task.resume();
+  assert.equal(paused.task.snapshot.phase, 'ready');
+  assert.deepEqual(paused.backend.log.complete.map((call) => call.partStats), [{ attempts: 2, failures: 0 }]);
+});
+
+test('重复合并时只上报新增的次数；没有传过分片就不上报', async () => {
+  const h = harness(12, { partConcurrency: 1 });
+  let dropped = false;
+  const original = h.backend.completeUpload.bind(h.backend);
+  h.backend.completeUpload = async (uploadId, input) => {
+    if (!dropped) {
+      dropped = true;
+      h.backend.sessions.get(uploadId)!.parts.delete(2); // 对象存储丢了一片
+    }
+    return original(uploadId, input);
+  };
+  await h.task.start();
+  assert.equal(h.task.snapshot.phase, 'ready');
+  assert.deepEqual(
+    h.backend.log.complete.map((call) => call.partStats),
+    [
+      { attempts: 3, failures: 0 },
+      { attempts: 1, failures: 0 },
+    ],
+  );
+
+  // 接口没有答复（这里是暂时不可用后自动重试）：同一份统计原样重发，不会翻倍。
+  const retried = harness(8, { partConcurrency: 1 });
+  retried.backend.apiPlan.push({ on: 'complete', error: apiError(503, 'storage_unavailable', '暂时不可用') });
+  await retried.task.start();
+  assert.equal(retried.task.snapshot.phase, 'ready');
+  assert.deepEqual(
+    retried.backend.log.complete.map((call) => call.partStats),
+    [
+      { attempts: 2, failures: 0 },
+      { attempts: 2, failures: 0 },
+    ],
+  );
+
+  // 分片都已经在对象存储上：这次没有传任何分片，不上报。
+  const resumed = harness(8, {
+    existing: (backend, data) => {
+      const session = backend.seed('model.gguf', data, [1, 2]);
+      return { uploadId: session.id, fileId: session.fileId };
+    },
+  });
+  await resumed.task.start();
+  assert.equal(resumed.task.snapshot.phase, 'ready');
+  assert.deepEqual(resumed.backend.log.complete.map((call) => call.partStats), [undefined]);
 });
 
 test('服务端校验不通过：显示服务端给出的原因，且不能原样重试', async () => {

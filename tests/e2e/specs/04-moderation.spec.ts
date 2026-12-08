@@ -3,6 +3,7 @@
  * 举报 → 管理员下架 → 发布者与举报人都能看到理由 → 恢复；版本级下架、发布者自行撤下、冻结账号；
  * 每一次处置都进审计记录。
  */
+import type { OpsStats } from '@damox/contracts';
 import { expect, test } from '@playwright/test';
 import { Api, COMPLETE_CARD } from '../lib/api';
 import { openSession, type Session } from '../lib/app';
@@ -312,8 +313,14 @@ test.describe('权限、举报与下架', () => {
     const stats = page.getByRole('region', { name: '运行状态' });
     await expect(stats).toBeVisible();
     await expect(stats.getByRole('heading').first()).toBeVisible();
-    const data = await admin.api.call<Record<string, unknown>>('GET', '/admin/stats');
+    const data = await admin.api.call<OpsStats>('GET', '/admin/stats');
     expect(Object.keys(data).length).toBeGreaterThan(3);
+    // 接口错误率和分片失败率：页面上有，数字来自真实的请求计数。
+    await expect(stats.getByTestId('stat-api-error-rate')).toContainText('次请求');
+    await expect(stats.getByTestId('stat-part-failure-rate')).toBeVisible();
+    expect(data.api.recent.requests).toBeGreaterThan(0);
+    expect(data.api.last24h.requests).toBeGreaterThanOrEqual(data.api.recent.requests);
+    expect(data.api.recent.serverErrors).toBeLessThanOrEqual(data.api.recent.requests);
   });
 
   test('没有登录状态的管理接口调用一律拒绝，即使带着伪造的 Cookie', async ({ browser }) => {

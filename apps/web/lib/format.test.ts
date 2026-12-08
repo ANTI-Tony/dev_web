@@ -9,6 +9,7 @@ import {
   formatDuration,
   formatLabel,
   formatPercent,
+  formatRate,
   licenseLabel,
   relativeTime,
   shortDigest,
@@ -132,6 +133,19 @@ test('formatDuration：剩余时间，秒、分钟、小时', () => {
   for (const value of [-1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
     assert.equal(formatDuration(value), '', String(value));
   }
+});
+
+test('formatRate：比例写成百分数，保留一位小数；没有数据时不显示成 0%', () => {
+  assert.equal(formatRate(null), '—');
+  assert.equal(formatRate(Number.NaN), '—');
+  assert.equal(formatRate(0), '0%');
+  assert.equal(formatRate(0.0004), '0%');
+  assert.equal(formatRate(0.0005), '0.1%');
+  assert.equal(formatRate(0.05), '5%');
+  assert.equal(formatRate(0.1111), '11.1%');
+  assert.equal(formatRate(1), '100%');
+  assert.equal(formatRate(1.5), '100%');
+  assert.equal(formatRate(-0.2), '0%');
 });
 
 test('formatPercent：向下取整，没有完成之前不显示 100%', () => {

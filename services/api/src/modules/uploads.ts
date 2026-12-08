@@ -475,7 +475,10 @@ export const uploadHandlers = {
     assertUploadOwner(upload, user);
 
     // 第一步：uploading → completing，并记下客户端声明的摘要。重复请求直接进入下一步或返回现状。
+    let transitioned = false;
     const claimed = await inTransaction(ctx.db, async (tx) => {
+      // 事务遇到并发冲突会整个重做，标记也要跟着重来。
+      transitioned = false;
       const now = ctx.now();
       const locked = await tx.selectFrom('uploads').selectAll().where('id', '=', upload.id).forUpdate().executeTakeFirst();
       if (!locked) throw errors.notFound();
@@ -489,6 +492,7 @@ export const uploadHandlers = {
       if (locked.expires_at <= now) {
         throw errors.conflict('upload_expired', '这个上传会话已经过期。请移除这个文件后重新上传。');
       }
+      transitioned = true;
       return tx
         .updateTable('uploads')
         .set({ state: 'completing', declared_sha256: body.sha256, updated_at: now })
@@ -496,6 +500,15 @@ export const uploadHandlers = {
         .returningAll()
         .executeTakeFirstOrThrow();
     });
+    // 客户端上报的分片统计只在会话真正进入合并的那一次记入，重复提交不会重复计数。
+    // 数字来自客户端，按分片数封顶，免得一次异常的上报把失败率带偏。
+    if (transitioned && body.partStats) {
+      const cap = claimed.part_count * 20;
+      const attempts = Math.min(body.partStats.attempts, cap);
+      const at = ctx.now();
+      ctx.metrics.add('parts.attempts', at, attempts);
+      ctx.metrics.add('parts.failures', at, Math.min(body.partStats.failures, attempts));
+    }
     if (claimed.state !== 'completing') return new Reply(202, presentUpload(claimed));
 
     // 第二步：复核分片并合并对象。可以重复执行。

@@ -1,5 +1,5 @@
 /**
- * 巡检：存储成本与容量、任务积压、等待校验的时长。
+ * 巡检：存储成本与容量、任务积压、等待校验的时长、API 错误率、分片失败率。
  *
  * 预算规则（规格书）：达到预算的 80% 通知负责人；达到上限暂停新上传，已有内容照常下载。
  * 这里的「预算」有两条线，任意一条触线都算：
@@ -18,6 +18,7 @@ import {
   type AppContext,
   type UploadsPausedFlag,
 } from '@damox/api';
+import { OPS_ALERT_THRESHOLDS } from '@damox/contracts';
 import { sendAlert, sendAlertThrottled } from '../alerts';
 import type { JobDefinition } from './types';
 
@@ -149,6 +150,33 @@ export async function watch(ctx: AppContext): Promise<WatchResult> {
       details: { ...stats.uploads },
     });
     if (sent) alerts.push('uploads.verify_slow');
+  }
+  const api = stats.api.recent;
+  if (api.requests >= OPS_ALERT_THRESHOLDS.apiErrorMinRequests && (api.errorRate ?? 0) >= OPS_ALERT_THRESHOLDS.apiErrorRate) {
+    const sent = await sendAlertThrottled(ctx, 'api.error_rate', 3600, {
+      kind: 'api.error_rate',
+      severity: 'critical',
+      title: `API 错误率 ${percent(api.errorRate ?? 0)}：近 ${api.windowMinutes} 分钟 ${api.requests} 次请求里有 ${api.serverErrors} 次服务端出错`,
+      details: { ...api, last24h: stats.api.last24h },
+    });
+    if (sent) alerts.push('api.error_rate');
+  }
+  if (
+    stats.uploads.partAttemptsLast24h >= OPS_ALERT_THRESHOLDS.partFailureMinAttempts &&
+    (stats.uploads.partFailureRate ?? 0) >= OPS_ALERT_THRESHOLDS.partFailureRate
+  ) {
+    const sent = await sendAlertThrottled(ctx, 'uploads.part_failures', 6 * 3600, {
+      kind: 'uploads.part_failures',
+      severity: 'warning',
+      title: `分片失败率 ${percent(stats.uploads.partFailureRate ?? 0)}：近 24 小时 ${stats.uploads.partAttemptsLast24h} 次分片上传里有 ${stats.uploads.partFailuresLast24h} 次失败`,
+      details: {
+        partAttemptsLast24h: stats.uploads.partAttemptsLast24h,
+        partFailuresLast24h: stats.uploads.partFailuresLast24h,
+        partFailureRate: stats.uploads.partFailureRate,
+        failedUploadsLast24h: stats.uploads.failedLast24h,
+      },
+    });
+    if (sent) alerts.push('uploads.part_failures');
   }
   if (stats.jobs.dead > 0) {
     const sent = await sendAlertThrottled(ctx, 'jobs.dead', 24 * 3600, {

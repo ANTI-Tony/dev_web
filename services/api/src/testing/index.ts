@@ -40,6 +40,7 @@ export function testConfig(overrides: Record<string, string | undefined> = {}): 
 const TABLES = [
   'reconciliation_runs',
   'storage_ops',
+  'metric_counters',
   'system_flags',
   'rate_limits',
   'download_sessions',

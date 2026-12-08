@@ -4,7 +4,8 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { addFiles, expectFileState, fileRow, openSession, uploadRow, type Session } from '../lib/app';
-import { account, unique } from '../lib/env';
+import type { OpsStats } from '@damox/contracts';
+import { ADMIN, account, unique } from '../lib/env';
 import { ggufFile, type TestFile } from '../lib/files';
 import { StorageTap } from '../lib/storage';
 
@@ -87,7 +88,10 @@ test.describe('中断恢复', () => {
     await page.close();
   });
 
-  test('签名失效：存储拒绝后重新签名，只重传那一片', async () => {
+  test('签名失效：存储拒绝后重新签名，只重传那一片', async ({ browser }) => {
+    const admin = await openSession(browser, ADMIN);
+    const partStats = async () => (await admin.api.call<OpsStats>('GET', '/admin/stats')).uploads;
+    const before = await partStats();
     const { page, tap } = await openDraft('expired');
     const file = weights('expired.gguf');
     const signRequests: number[][] = [];
@@ -105,6 +109,12 @@ test.describe('中断恢复', () => {
     expect(signRequests.length, '为被拒绝的分片重新申请了签名').toBeGreaterThanOrEqual(2);
     expect(signRequests.slice(1).flat()).toContain(2);
     expect(await digestOf(page, file.name)).toBe(file.sha256);
+    // 浏览器在合并时上报了这次上传的分片次数：4 片成功，加上被拒绝的那一次。
+    const after = await partStats();
+    expect(after.partAttemptsLast24h - before.partAttemptsLast24h).toBeGreaterThanOrEqual(5);
+    expect(after.partFailuresLast24h - before.partFailuresLast24h).toBeGreaterThanOrEqual(1);
+    expect(after.partFailureRate).not.toBeNull();
+    await admin.context.close();
     await page.close();
   });
 

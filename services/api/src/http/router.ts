@@ -14,7 +14,7 @@ import { AppError, errors, type ErrorIssue } from '../lib/errors';
 import type { Logger } from '../lib/logger';
 import { ANONYMOUS, resolveAuth, type Auth, type AuthUser } from './session';
 
-export type HonoEnv = { Variables: { requestId: string; routeId: string } };
+export type HonoEnv = { Variables: { requestId: string; routeId: string; errorCode?: string } };
 
 /** 需要指定状态码或附加响应头时，处理函数返回它。 */
 export class Reply<T> {

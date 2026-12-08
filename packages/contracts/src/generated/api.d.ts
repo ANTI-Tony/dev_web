@@ -902,6 +902,10 @@ export interface components {
                 partNumber: number;
                 etag: string;
             }[];
+            partStats?: {
+                attempts: number;
+                failures: number;
+            };
         };
         CreateReleaseRequest: {
             version?: string;
@@ -1107,6 +1111,22 @@ export interface components {
                 verifying: number;
                 oldestVerifyingSeconds: number | null;
                 failedLast24h: number;
+                partAttemptsLast24h: number;
+                partFailuresLast24h: number;
+                partFailureRate: number | null;
+            };
+            api: {
+                recent: {
+                    windowMinutes: number;
+                    requests: number;
+                    serverErrors: number;
+                    errorRate: number | null;
+                };
+                last24h: {
+                    requests: number;
+                    serverErrors: number;
+                    errorRate: number | null;
+                };
             };
             jobs: {
                 queued: number;

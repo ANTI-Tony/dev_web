@@ -567,6 +567,13 @@ export const CompleteUploadRequest = z
       .array(z.strictObject({ partNumber: z.int().min(1), etag: z.string().min(1).max(200) }))
       .max(MULTIPART_LIMITS.maxParts)
       .optional(),
+    /**
+     * 可选：这次上传里，客户端向对象存储传分片的次数和其中失败的次数（断网和用户暂停不算）。
+     * 只用于统计分片失败率，不影响上传结果。
+     */
+    partStats: z
+      .strictObject({ attempts: z.int().min(0).max(10_000_000), failures: z.int().min(0).max(10_000_000) })
+      .optional(),
   })
   .meta({ id: 'CompleteUploadRequest' });
 
@@ -755,6 +762,27 @@ export const OpsStats = z
       /** 等待校验最久的一个已经等了多少秒。 */
       oldestVerifyingSeconds: z.int().nullable(),
       failedLast24h: count(),
+      /** 近 24 小时浏览器上报的分片上传次数（上传完成时上报）。 */
+      partAttemptsLast24h: count(),
+      partFailuresLast24h: count(),
+      /** 分片失败率，0 到 1；近 24 小时没有上报时为 null。 */
+      partFailureRate: z.number().min(0).max(1).nullable(),
+    }),
+    api: z.object({
+      /** 近一段时间：巡检按这个窗口判断要不要告警。 */
+      recent: z.object({
+        windowMinutes: z.int(),
+        requests: count(),
+        /** 服务端出错（5xx）的次数；功能被主动停用或尚未接入时的 503 不算。 */
+        serverErrors: count(),
+        /** 错误率，0 到 1；窗口内没有请求时为 null。 */
+        errorRate: z.number().min(0).max(1).nullable(),
+      }),
+      last24h: z.object({
+        requests: count(),
+        serverErrors: count(),
+        errorRate: z.number().min(0).max(1).nullable(),
+      }),
     }),
     jobs: z.object({
       queued: count(),

@@ -7,7 +7,7 @@
  * - 举报里留的联系邮箱：处理完毕 180 天后清空
  * - 限流计数：2 天；幂等键：7 天；登录流程：到期后 1 小时
  * - 已完成的任务：7 天；死信任务：90 天；已转发的事件：14 天
- * - 已结束上传的分片记录：7 天；对账记录：180 天；操作计数：400 天
+ * - 已结束上传的分片记录：7 天；对账记录：180 天；操作计数：400 天；运行计数（请求数、分片次数）：30 天
  * 审计记录不在这里清除。
  */
 import { sql } from 'kysely';
@@ -27,6 +27,7 @@ export const RETENTION_DAYS = {
   uploadParts: 7,
   reconciliationRuns: 180,
   storageOps: 400,
+  metricCounters: 30,
 } as const;
 
 export async function maintenance(ctx: AppContext): Promise<Record<string, number>> {
@@ -85,6 +86,9 @@ export async function maintenance(ctx: AppContext): Promise<Record<string, numbe
   );
   removed.storageOps = count(
     await sql`DELETE FROM storage_ops WHERE day < ${daysAgo(RETENTION_DAYS.storageOps).toISOString().slice(0, 10)}::date`.execute(db),
+  );
+  removed.metricCounters = count(
+    await sql`DELETE FROM metric_counters WHERE bucket_start < ${daysAgo(RETENTION_DAYS.metricCounters)}`.execute(db),
   );
   return removed;
 }

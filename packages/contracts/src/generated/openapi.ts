@@ -6617,6 +6617,26 @@ export const openapiDocument: Record<string, unknown> = {
               ],
               "additionalProperties": false
             }
+          },
+          "partStats": {
+            "type": "object",
+            "properties": {
+              "attempts": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000000
+              },
+              "failures": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10000000
+              }
+            },
+            "required": [
+              "attempts",
+              "failures"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -7433,13 +7453,112 @@ export const openapiDocument: Record<string, unknown> = {
               "failedLast24h": {
                 "type": "integer",
                 "minimum": 0
+              },
+              "partAttemptsLast24h": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "partFailuresLast24h": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "partFailureRate": {
+                "anyOf": [
+                  {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               }
             },
             "required": [
               "active",
               "verifying",
               "oldestVerifyingSeconds",
-              "failedLast24h"
+              "failedLast24h",
+              "partAttemptsLast24h",
+              "partFailuresLast24h",
+              "partFailureRate"
+            ],
+            "additionalProperties": false
+          },
+          "api": {
+            "type": "object",
+            "properties": {
+              "recent": {
+                "type": "object",
+                "properties": {
+                  "windowMinutes": {
+                    "type": "integer"
+                  },
+                  "requests": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "serverErrors": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "errorRate": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "windowMinutes",
+                  "requests",
+                  "serverErrors",
+                  "errorRate"
+                ],
+                "additionalProperties": false
+              },
+              "last24h": {
+                "type": "object",
+                "properties": {
+                  "requests": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "serverErrors": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "errorRate": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "requests",
+                  "serverErrors",
+                  "errorRate"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "recent",
+              "last24h"
             ],
             "additionalProperties": false
           },
@@ -7530,6 +7649,7 @@ export const openapiDocument: Record<string, unknown> = {
           "repos",
           "storage",
           "uploads",
+          "api",
           "jobs",
           "reports",
           "cost"

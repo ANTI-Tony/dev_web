@@ -5,9 +5,20 @@
 import assert from 'node:assert/strict';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { after, before, beforeEach, test } from 'node:test';
-import { FLAG_UPLOADS_PAUSED, emit, getFlag, inTransaction, newId, setFlag, type AppContext, type UploadsPausedFlag } from '@damox/api';
+import {
+  FLAG_UPLOADS_PAUSED,
+  emit,
+  getFlag,
+  inTransaction,
+  metricBucket,
+  newId,
+  setFlag,
+  type AppContext,
+  type MetricName,
+  type UploadsPausedFlag,
+} from '@damox/api';
 import { addReadyFile, createRepoWithDraft, createUser, resetDatabase, testClient, type TestClient } from '@damox/api/testing';
-import { MIB } from '@damox/contracts';
+import { MIB, OPS_ALERT_THRESHOLDS } from '@damox/contracts';
 import { drainOnce } from '../src/drain';
 import { setJobsPaused } from '../src/flags';
 import { Interrupted, type JobDefinition } from '../src/handlers/index';
@@ -51,6 +62,9 @@ beforeEach(async () => {
   const created = await createRepoWithDraft(a, { name: 'weights' });
   repoId = created.repo.id;
   releaseId = created.release.id;
+  // 准备数据时走过的接口请求不算进运行计数里。
+  await ctx.metrics.flush(ctx.db, ctx.now(), { force: true });
+  await ctx.db.deleteFrom('metric_counters').execute();
 });
 after(async () => h.close());
 
@@ -131,6 +145,60 @@ test('任务积压与死信：告警，且同一个问题不会反复刷屏', as
   assert.deepEqual((await watch(ctx)).alerts, [], '一小时内不重复通知');
   h.clock.offsetMs = 61 * 60_000;
   assert.deepEqual((await watch(ctx)).alerts, ['jobs.backlog']);
+});
+
+/** 往某个时刻所在的那一格里记运行计数。 */
+async function addCounters(at: Date, counts: Partial<Record<MetricName, number>>): Promise<void> {
+  await ctx.db
+    .insertInto('metric_counters')
+    .values(Object.entries(counts).map(([name, hits]) => ({ bucket_start: metricBucket(at), name, hits: hits! })))
+    .execute();
+}
+
+test('API 错误率：近一段时间里服务端出错的占比过高时告警；请求太少或已经过去的不算', async () => {
+  const now = ctx.now();
+  const { apiErrorMinRequests, apiErrorRate } = OPS_ALERT_THRESHOLDS;
+  // 请求太少：哪怕全错也不告警（一两次失败说明不了什么）。
+  await addCounters(now, { 'api.requests': apiErrorMinRequests - 1, 'api.server_errors': apiErrorMinRequests - 1 });
+  assert.deepEqual((await watch(ctx)).alerts, []);
+  // 一小时前的一波错误已经过去，不再告警；24 小时的合计里仍然看得到。
+  await ctx.db.deleteFrom('metric_counters').execute();
+  await addCounters(new Date(now.getTime() - 3600_000), { 'api.requests': 500, 'api.server_errors': 400 });
+  assert.deepEqual((await watch(ctx)).alerts, []);
+  // 刚好不到告警线。
+  await addCounters(now, { 'api.requests': 1000, 'api.server_errors': 1000 * apiErrorRate - 1 });
+  assert.deepEqual((await watch(ctx)).alerts, []);
+  // 到线。
+  await addCounters(new Date(now.getTime() - 6 * 60_000), { 'api.requests': 0, 'api.server_errors': 1 });
+  const first = await watch(ctx);
+  assert.deepEqual(first.alerts, ['api.error_rate']);
+  const alert = h.alerts.received.find((item) => item.kind === 'api.error_rate')!;
+  assert.match(alert.text, /API 错误率 5%：近 15 分钟 1000 次请求里有 50 次服务端出错/);
+  assert.equal(alert.severity, 'critical');
+  assert.deepEqual((await watch(ctx)).alerts, [], '一小时内不重复通知');
+  h.clock.offsetMs = 61 * 60_000;
+  assert.deepEqual((await watch(ctx)).alerts, [], '错误已经过去就不再通知');
+});
+
+test('分片失败率：近 24 小时上报的分片上传里失败占比过高时告警', async () => {
+  const now = ctx.now();
+  const { partFailureMinAttempts, partFailureRate } = OPS_ALERT_THRESHOLDS;
+  await addCounters(now, { 'parts.attempts': partFailureMinAttempts - 1, 'parts.failures': partFailureMinAttempts - 1 });
+  assert.deepEqual((await watch(ctx)).alerts, [], '上报太少不告警');
+  await ctx.db.deleteFrom('metric_counters').execute();
+  await addCounters(new Date(now.getTime() - 20 * 3600_000), { 'parts.attempts': 400, 'parts.failures': 400 * partFailureRate - 1 });
+  assert.deepEqual((await watch(ctx)).alerts, [], '不到告警线');
+  await addCounters(now, { 'parts.attempts': 100, 'parts.failures': 100 * partFailureRate + 1 });
+  assert.deepEqual((await watch(ctx)).alerts, ['uploads.part_failures']);
+  const alert = h.alerts.received.find((item) => item.kind === 'uploads.part_failures')!;
+  assert.match(alert.text, /分片失败率 20%：近 24 小时 500 次分片上传里有 100 次失败/);
+  assert.equal(alert.severity, 'warning');
+  assert.deepEqual((await watch(ctx)).alerts, [], '六小时内不重复通知');
+  h.clock.offsetMs = 5 * 3600_000;
+  assert.deepEqual((await watch(ctx)).alerts, []);
+  // 六小时后，那 400 次已经出了 24 小时的窗口，剩下的 100 次里失败 21 次，仍然超线。
+  h.clock.offsetMs = 6 * 3600_000 + 60_000;
+  assert.deepEqual((await watch(ctx)).alerts, ['uploads.part_failures']);
 });
 
 test('按保留期清理：过期的记录删除，仍在保留期内的不动', async () => {
@@ -239,6 +307,14 @@ test('按保留期清理：过期的记录删除，仍在保留期内的不动',
     .insertInto('reconciliation_runs')
     .values([{ started_at: ago(181) }, { started_at: ago(1) }])
     .execute();
+  await ctx.db
+    .insertInto('metric_counters')
+    .values([
+      { bucket_start: metricBucket(ago(31)), name: 'api.requests', hits: 5 },
+      { bucket_start: metricBucket(ago(31)), name: 'api.server_errors', hits: 1 },
+      { bucket_start: metricBucket(ago(29)), name: 'api.requests', hits: 5 },
+    ])
+    .execute();
 
   const removed = await maintenance(ctx);
   assert.deepEqual(removed, {
@@ -253,6 +329,7 @@ test('按保留期清理：过期的记录删除，仍在保留期内的不动',
     uploadParts: 0,
     reconciliationRuns: 1,
     storageOps: 1,
+    metricCounters: 2,
   });
   const sessions = await ctx.db.selectFrom('sessions').select('token_hash').orderBy('token_hash').execute();
   // 还有一条是测试用户自己的登录会话。

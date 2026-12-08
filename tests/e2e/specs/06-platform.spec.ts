@@ -97,12 +97,6 @@ test.describe('平台', () => {
     const context = await browser.newContext();
     const page = await context.newPage();
     const user = account('pf-cookie');
-    const setCookies: string[] = [];
-    page.on('response', (response) => {
-      void response.headersArray().then((headers) => {
-        for (const header of headers) if (header.name.toLowerCase() === 'set-cookie') setCookies.push(header.value);
-      });
-    });
     await signIn(page, user);
     const cookies = await context.cookies(BASE_URL);
     const session = cookies.find((cookie) => cookie.name.endsWith('damox_session'));

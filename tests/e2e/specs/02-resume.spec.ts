@@ -116,7 +116,7 @@ test.describe('中断恢复', () => {
     await expect.poll(() => tap.succeeded().sort(), { timeout: 60_000 }).toEqual([1, 2]);
 
     // 有没传完的文件时离开页面会有提醒；确认离开。
-    page.on('dialog', (dialog) => void dialog.accept());
+    page.on('dialog', (dialog) => void dialog.accept().catch(() => undefined));
     await page.reload();
     tap.drop();
 

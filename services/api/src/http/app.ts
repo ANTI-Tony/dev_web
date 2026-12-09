@@ -40,6 +40,10 @@ export const handlers: Handlers = {
 
 const UNSAFE_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const MAX_BODY_BYTES = 1024 * 1024;
+const JSON_CONTENT_TYPE = 'application/json; charset=utf-8';
+
+/** 契约文档排好版输出：它也是给人看的，直接在浏览器里打开时应当能读。 */
+const OPENAPI_TEXT = `${JSON.stringify(openapiDocument, null, 2)}\n`;
 
 const CONNECTION_ERROR_CODES = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND', 'EPIPE', '57P01', '57P02', '57P03', '53300']);
 
@@ -103,6 +107,12 @@ export function createApp(ctx: AppContext, options: AppOptions = {}): Hono<HonoE
     }
 
     await next();
+
+    // JSON 一律注明 UTF-8。程序按规范本来就当 UTF-8 解析；注明是为了有人直接在浏览器里
+    // 打开接口地址时，中文的说明和错误信息不会被按别的编码显示成乱码。
+    if (c.res.headers.get('content-type') === 'application/json') {
+      c.res.headers.set('content-type', JSON_CONTENT_TYPE);
+    }
 
     if (ctx.storageOps.size > 0) {
       await ctx.storageOps.flush(ctx.db, ctx.now()).catch((error) => {
@@ -209,7 +219,7 @@ export function createApp(ctx: AppContext, options: AppOptions = {}): Hono<HonoE
 
   app.get(`${base}/v1/openapi.json`, (c) => {
     c.header('Cache-Control', 'public, max-age=300');
-    return c.json(openapiDocument);
+    return c.body(OPENAPI_TEXT, 200, { 'Content-Type': JSON_CONTENT_TYPE });
   });
 
   if (base) {

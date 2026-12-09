@@ -72,7 +72,37 @@ test('OpenAPI 文档与路由表一致，接口对外提供的就是仓库里的
   const served = await api.raw('GET', '/openapi.json');
   assert.equal(served.status, 200);
   assert.match(served.headers.get('cache-control') ?? '', /public/);
-  assert.deepEqual(await served.json(), document);
+  // 文档里有中文说明：注明编码，并且排好版，直接在浏览器里打开也能读。
+  assert.equal(served.headers.get('content-type'), 'application/json; charset=utf-8');
+  const text = await served.text();
+  assert.ok(text.includes('\n  "openapi": "3.1.0"'), '文档应当是排好版的 JSON');
+  assert.deepEqual(JSON.parse(text), document);
+});
+
+test('文档里的每个字段、参数和数据结构都有说明', () => {
+  const missing: string[] = [];
+  const visit = (schema: unknown, owner: string): void => {
+    if (!schema || typeof schema !== 'object') return;
+    const node = schema as { properties?: Record<string, { description?: string }>; items?: unknown; anyOf?: unknown[] };
+    for (const [name, property] of Object.entries(node.properties ?? {})) {
+      if (!property.description) missing.push(`${owner}.${name}`);
+      visit(property, `${owner}.${name}`);
+    }
+    visit(node.items, `${owner}[]`);
+    for (const option of node.anyOf ?? []) visit(option, owner);
+  };
+  for (const [name, schema] of Object.entries<{ description?: string }>(document.components.schemas)) {
+    if (!schema.description) missing.push(name);
+    visit(schema, name);
+  }
+  for (const methods of Object.values<Record<string, { operationId: string; parameters?: Array<{ $ref?: string; name?: string; description?: string }> }>>(document.paths)) {
+    for (const operation of Object.values(methods)) {
+      for (const parameter of operation.parameters ?? []) {
+        if (!parameter.$ref && !parameter.description) missing.push(`${operation.operationId} 的参数 ${parameter.name}`);
+      }
+    }
+  }
+  assert.deepEqual(missing, [], '这些地方还没有说明（在 packages/contracts/src/schemas.ts 里用 .describe() 补上）');
 });
 
 test('50 个接口各调用一遍，响应全部符合 OpenAPI 定义', async () => {
@@ -212,10 +242,16 @@ test('错误响应使用统一结构，并带有与响应头一致的请求编�
     assert.equal(response.body.error.requestId, response.headers.get('x-request-id'));
     assert.equal(response.headers.get('cache-control'), 'no-store');
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    // 错误说明是中文：注明编码，直接在浏览器里打开接口地址时不会显示成乱码。
+    assert.equal(response.headers.get('content-type'), 'application/json; charset=utf-8', `${method} ${path}`);
   }
+  // 成功的响应同样注明编码。
+  const meta = await api.raw('GET', '/meta');
+  assert.equal(meta.headers.get('content-type'), 'application/json; charset=utf-8');
   // 不存在的接口。
   const unknown = await api.raw('GET', '/nope');
   assert.equal(unknown.status, 404);
+  assert.equal(unknown.headers.get('content-type'), 'application/json; charset=utf-8');
   assert.equal(((await unknown.json()) as { error: { code: string } }).error.code, 'not_found');
   // 请求体过大。
   const user = await createUser(ctx, 'bulky');

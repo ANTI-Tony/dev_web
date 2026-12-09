@@ -4,17 +4,13 @@ export const openapiDocument: Record<string, unknown> = {
   "openapi": "3.1.0",
   "info": {
     "title": "damox.dev API",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "description": "damox.dev 小模型社区的 HTTP/JSON 接口。\n\n通用约定：\n- 资源 ID 是稳定的 UUID；时间一律为 UTC 的 ISO 8601 字符串。\n- 每个响应都带 `X-Request-Id`；错误响应体里也有 `requestId`。\n- 列表使用游标分页：把上一页的 `nextCursor` 原样传回 `cursor`。\n- 写请求可带 `Idempotency-Key`（标注了该请求头的接口）；修改类请求用 `If-Match` 携带版本戳。\n- 浏览器会话使用 Secure、HttpOnly 的 Cookie；写请求校验 `Origin`，跨站请求会被拒绝。\n- 错误：401 需要登录，403 无权，404 不存在或不可见，409 并发冲突，410 已下架，413 超限，422 内容无效，429 限流并在 `Retry-After` 给出重试提示。"
   },
   "servers": [
     {
       "url": "/api/v1",
-      "description": "与网页同源（默认部署方式）"
-    },
-    {
-      "url": "https://api.damox.dev/v1",
-      "description": "独立部署的 API 域名"
+      "description": "与网页同源"
     }
   ],
   "tags": [
@@ -129,7 +125,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 40
-            }
+            },
+            "description": "登录方的标识，取自运行配置里的 authProviders。"
           },
           {
             "name": "returnTo",
@@ -138,7 +135,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "maxLength": 512
-            }
+            },
+            "description": "登录完成后回到的站内路径。"
           }
         ],
         "responses": {
@@ -212,7 +210,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 40
-            }
+            },
+            "description": "登录方的标识，取自运行配置里的 authProviders。"
           },
           {
             "name": "code",
@@ -221,7 +220,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "maxLength": 2048
-            }
+            },
+            "description": "登录方给出的授权码。"
           },
           {
             "name": "state",
@@ -230,7 +230,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "maxLength": 512
-            }
+            },
+            "description": "发起登录时生成的随机值，原样带回。"
           },
           {
             "name": "error",
@@ -239,7 +240,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "maxLength": 200
-            }
+            },
+            "description": "登录方给出的错误代码。"
           },
           {
             "name": "error_description",
@@ -248,7 +250,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "maxLength": 1000
-            }
+            },
+            "description": "登录方给出的错误说明。"
           }
         ],
         "responses": {
@@ -866,7 +869,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 512
-            }
+            },
+            "description": "上一页返回的 nextCursor，原样传回；不传则从第一页开始。"
           },
           {
             "name": "limit",
@@ -877,7 +881,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "description": "每页条数。"
           }
         ],
         "responses": {
@@ -980,7 +985,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 512
-            }
+            },
+            "description": "上一页返回的 nextCursor，原样传回；不传则从第一页开始。"
           },
           {
             "name": "limit",
@@ -991,7 +997,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "description": "每页条数。"
           }
         ],
         "responses": {
@@ -1094,7 +1101,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 39
-            }
+            },
+            "description": "用户名。"
           }
         ],
         "responses": {
@@ -1172,7 +1180,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "maxLength": 200
-            }
+            },
+            "description": "搜索词：匹配用户名、仓库名和用途。多个词用空格分隔，需全部命中。"
           },
           {
             "name": "task",
@@ -1180,7 +1189,8 @@ export const openapiDocument: Record<string, unknown> = {
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/TaskId"
-            }
+            },
+            "description": "只看这个任务标签。"
           },
           {
             "name": "format",
@@ -1188,7 +1198,8 @@ export const openapiDocument: Record<string, unknown> = {
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/WeightFormat"
-            }
+            },
+            "description": "只看包含这种权重格式的。"
           },
           {
             "name": "license",
@@ -1196,7 +1207,8 @@ export const openapiDocument: Record<string, unknown> = {
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/LicenseId"
-            }
+            },
+            "description": "只看使用这个许可证的。"
           },
           {
             "name": "owner",
@@ -1205,7 +1217,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "maxLength": 39
-            }
+            },
+            "description": "只看某个用户名下的公开仓库。"
           },
           {
             "name": "sort",
@@ -1218,7 +1231,8 @@ export const openapiDocument: Record<string, unknown> = {
                 "updated",
                 "stars"
               ]
-            }
+            },
+            "description": "排序：updated 最近发布的在前；stars 星标多的在前。"
           },
           {
             "name": "cursor",
@@ -1228,7 +1242,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 512
-            }
+            },
+            "description": "上一页返回的 nextCursor，原样传回；不传则从第一页开始。"
           },
           {
             "name": "limit",
@@ -1239,7 +1254,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "description": "每页条数。"
           }
         ],
         "responses": {
@@ -1457,7 +1473,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 39
-            }
+            },
+            "description": "发布者的用户名。"
           },
           {
             "name": "slug",
@@ -1467,7 +1484,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 100
-            }
+            },
+            "description": "仓库的规范名（网址里的名字，不区分大小写）。"
           }
         ],
         "responses": {
@@ -1560,7 +1578,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "仓库 ID。"
           },
           {
             "$ref": "#/components/parameters/IfMatch"
@@ -1704,7 +1723,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "仓库 ID。"
           }
         ],
         "responses": {
@@ -1799,7 +1819,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "仓库 ID。"
           }
         ],
         "responses": {
@@ -1909,7 +1930,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "仓库 ID。"
           }
         ],
         "responses": {
@@ -2022,7 +2044,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 39
-            }
+            },
+            "description": "发布者的用户名。"
           },
           {
             "name": "slug",
@@ -2032,7 +2055,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 100
-            }
+            },
+            "description": "仓库的规范名（网址里的名字，不区分大小写）。"
           },
           {
             "name": "cursor",
@@ -2042,7 +2066,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 512
-            }
+            },
+            "description": "上一页返回的 nextCursor，原样传回；不传则从第一页开始。"
           },
           {
             "name": "limit",
@@ -2053,7 +2078,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "description": "每页条数。"
           }
         ],
         "responses": {
@@ -2157,7 +2183,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 39
-            }
+            },
+            "description": "发布者的用户名。"
           },
           {
             "name": "slug",
@@ -2167,7 +2194,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 100
-            }
+            },
+            "description": "仓库的规范名（网址里的名字，不区分大小写）。"
           },
           {
             "name": "version",
@@ -2177,7 +2205,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 64
-            }
+            },
+            "description": "版本号。"
           }
         ],
         "responses": {
@@ -2270,7 +2299,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "仓库 ID。"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -2415,7 +2445,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "版本 ID。"
           }
         ],
         "responses": {
@@ -2506,7 +2537,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "版本 ID。"
           },
           {
             "$ref": "#/components/parameters/IfMatch"
@@ -2650,7 +2682,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "版本 ID。"
           }
         ],
         "responses": {
@@ -2746,7 +2779,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "版本 ID。"
           }
         ],
         "responses": {
@@ -2840,7 +2874,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "版本 ID。"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -2995,7 +3030,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "版本 ID。"
           },
           {
             "name": "fileId",
@@ -3004,7 +3040,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "文件 ID。"
           }
         ],
         "responses": {
@@ -3110,7 +3147,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "版本 ID。"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -3280,7 +3318,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "上传会话 ID。"
           },
           {
             "name": "partsCursor",
@@ -3289,7 +3328,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "maxLength": 16
-            }
+            },
+            "description": "上一页返回的 nextPartsCursor。"
           },
           {
             "name": "partsLimit",
@@ -3300,7 +3340,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "integer",
               "minimum": 1,
               "maximum": 1000
-            }
+            },
+            "description": "一次最多返回多少个已传分片。"
           }
         ],
         "responses": {
@@ -3410,7 +3451,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "上传会话 ID。"
           }
         ],
         "responses": {
@@ -3515,7 +3557,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "上传会话 ID。"
           }
         ],
         "requestBody": {
@@ -3658,7 +3701,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "上传会话 ID。"
           },
           {
             "$ref": "#/components/parameters/IdempotencyKey"
@@ -3804,7 +3848,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "版本 ID。"
           },
           {
             "name": "fileId",
@@ -3813,7 +3858,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "文件 ID。"
           },
           {
             "name": "session",
@@ -3822,7 +3868,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "续传或重取失效签名时带上之前的下载会话，不重复计数。"
           }
         ],
         "responses": {
@@ -3936,7 +3983,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "版本 ID。"
           },
           {
             "name": "fileId",
@@ -3945,7 +3993,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "文件 ID。"
           },
           {
             "name": "session",
@@ -3954,7 +4003,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "续传或重取失效签名时带上之前的下载会话，不重复计数。"
           }
         ],
         "responses": {
@@ -4062,7 +4112,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "下载会话的 ID。"
           }
         ],
         "responses": {
@@ -4275,7 +4326,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "举报编号。"
           },
           {
             "name": "code",
@@ -4285,7 +4337,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 8,
               "maxLength": 128
-            }
+            },
+            "description": "提交举报时得到的查询凭证（trackingCode）。"
           }
         ],
         "responses": {
@@ -4372,7 +4425,8 @@ export const openapiDocument: Record<string, unknown> = {
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/ReportStatusValue"
-            }
+            },
+            "description": "只看这个处理状态的。"
           },
           {
             "name": "cursor",
@@ -4382,7 +4436,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 512
-            }
+            },
+            "description": "上一页返回的 nextCursor，原样传回；不传则从第一页开始。"
           },
           {
             "name": "limit",
@@ -4393,7 +4448,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "description": "每页条数。"
           }
         ],
         "responses": {
@@ -4496,7 +4552,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "举报编号。"
           }
         ],
         "requestBody": {
@@ -4638,7 +4695,8 @@ export const openapiDocument: Record<string, unknown> = {
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/RepoState"
-            }
+            },
+            "description": "只看这个状态的。"
           },
           {
             "name": "q",
@@ -4647,7 +4705,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "maxLength": 200
-            }
+            },
+            "description": "搜索词。"
           },
           {
             "name": "cursor",
@@ -4657,7 +4716,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 512
-            }
+            },
+            "description": "上一页返回的 nextCursor，原样传回；不传则从第一页开始。"
           },
           {
             "name": "limit",
@@ -4668,7 +4728,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "description": "每页条数。"
           }
         ],
         "responses": {
@@ -4772,7 +4833,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "仓库 ID。"
           }
         ],
         "requestBody": {
@@ -4915,7 +4977,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "仓库 ID。"
           }
         ],
         "requestBody": {
@@ -5058,7 +5121,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "版本 ID。"
           }
         ],
         "requestBody": {
@@ -5201,7 +5265,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "版本 ID。"
           }
         ],
         "requestBody": {
@@ -5344,7 +5409,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "maxLength": 100
-            }
+            },
+            "description": "搜索词。"
           },
           {
             "name": "cursor",
@@ -5354,7 +5420,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 512
-            }
+            },
+            "description": "上一页返回的 nextCursor，原样传回；不传则从第一页开始。"
           },
           {
             "name": "limit",
@@ -5365,7 +5432,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "description": "每页条数。"
           }
         ],
         "responses": {
@@ -5468,7 +5536,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "用户 ID。"
           }
         ],
         "requestBody": {
@@ -5611,7 +5680,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "用户 ID。"
           }
         ],
         "requestBody": {
@@ -5754,7 +5824,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "format": "uuid"
-            }
+            },
+            "description": "用户 ID。"
           }
         ],
         "requestBody": {
@@ -5887,7 +5958,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "maxLength": 40
-            }
+            },
+            "description": "只看这类对象的记录。"
           },
           {
             "name": "objectId",
@@ -5896,7 +5968,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "maxLength": 80
-            }
+            },
+            "description": "只看这个对象的记录。"
           },
           {
             "name": "action",
@@ -5905,7 +5978,8 @@ export const openapiDocument: Record<string, unknown> = {
             "schema": {
               "type": "string",
               "maxLength": 80
-            }
+            },
+            "description": "只看这个动作的记录。"
           },
           {
             "name": "cursor",
@@ -5915,7 +5989,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "string",
               "minLength": 1,
               "maxLength": 512
-            }
+            },
+            "description": "上一页返回的 nextCursor，原样传回；不传则从第一页开始。"
           },
           {
             "name": "limit",
@@ -5926,7 +6001,8 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "integer",
               "minimum": 1,
               "maximum": 50
-            }
+            },
+            "description": "每页条数。"
           }
         ],
         "responses": {
@@ -6104,37 +6180,44 @@ export const openapiDocument: Record<string, unknown> = {
         "enum": [
           "active",
           "frozen"
-        ]
+        ],
+        "description": "账号状态：active 正常；frozen 已被冻结，不能创建、上传和发布。"
       },
       "AdminReport": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "举报编号。"
           },
           "status": {
+            "description": "处理状态。",
             "$ref": "#/components/schemas/ReportStatusValue"
           },
           "category": {
+            "description": "类别。",
             "$ref": "#/components/schemas/ReportCategory"
           },
           "details": {
-            "type": "string"
+            "type": "string",
+            "description": "举报人填写的具体情况。"
           },
           "targetType": {
             "type": "string",
             "enum": [
               "repo",
               "release"
-            ]
+            ],
+            "description": "举报的对象：repo 整个仓库；release 某个版本。"
           },
           "target": {
             "type": "object",
             "properties": {
               "repoId": {
                 "type": "string",
-                "format": "uuid"
+                "format": "uuid",
+                "description": "仓库 ID。"
               },
               "releaseId": {
                 "anyOf": [
@@ -6145,28 +6228,35 @@ export const openapiDocument: Record<string, unknown> = {
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "版本 ID；举报的是整个仓库时为 null。"
               },
               "owner": {
-                "type": "string"
+                "type": "string",
+                "description": "发布者用户名。"
               },
               "ownerId": {
                 "type": "string",
-                "format": "uuid"
+                "format": "uuid",
+                "description": "发布者的用户 ID。"
               },
               "name": {
-                "type": "string"
+                "type": "string",
+                "description": "仓库名。"
               },
               "slug": {
-                "type": "string"
+                "type": "string",
+                "description": "仓库的规范名。"
               },
               "version": {
+                "description": "版本号；举报的是整个仓库时为 null。",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "repoState": {
+                "description": "仓库现在的状态。",
                 "$ref": "#/components/schemas/RepoState"
               },
               "releaseState": {
@@ -6177,7 +6267,8 @@ export const openapiDocument: Record<string, unknown> = {
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "版本现在的状态；举报的是整个仓库时为 null。"
               }
             },
             "required": [
@@ -6191,7 +6282,8 @@ export const openapiDocument: Record<string, unknown> = {
               "repoState",
               "releaseState"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "被举报的内容。"
           },
           "reporter": {
             "type": "object",
@@ -6205,22 +6297,26 @@ export const openapiDocument: Record<string, unknown> = {
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "举报人的用户 ID；未登录提交时为 null。"
               },
               "handle": {
+                "description": "举报人的用户名；未登录提交时为 null。",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "contactEmail": {
+                "description": "举报人留下的联系邮箱；没有留时为 null。",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "rightsHolder": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "是否以权利人或其代理人的身份提出。"
               }
             },
             "required": [
@@ -6229,11 +6325,13 @@ export const openapiDocument: Record<string, unknown> = {
               "contactEmail",
               "rightsHolder"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "举报人。"
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "提交时间。"
           },
           "decision": {
             "anyOf": [
@@ -6241,12 +6339,15 @@ export const openapiDocument: Record<string, unknown> = {
                 "type": "object",
                 "properties": {
                   "action": {
+                    "description": "处置动作。",
                     "$ref": "#/components/schemas/ReportAction"
                   },
                   "reason": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "处置理由。"
                   },
                   "decidedBy": {
+                    "description": "处理人的用户名。",
                     "type": [
                       "string",
                       "null"
@@ -6254,7 +6355,8 @@ export const openapiDocument: Record<string, unknown> = {
                   },
                   "decidedAt": {
                     "type": "string",
-                    "format": "date-time"
+                    "format": "date-time",
+                    "description": "处理时间。"
                   }
                 },
                 "required": [
@@ -6268,7 +6370,8 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "处理结果；尚未处理时为 null。"
           }
         },
         "required": [
@@ -6282,7 +6385,8 @@ export const openapiDocument: Record<string, unknown> = {
           "createdAt",
           "decision"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "举报队列里的一项"
       },
       "AdminReportPage": {
         "type": "object",
@@ -6291,9 +6395,11 @@ export const openapiDocument: Record<string, unknown> = {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AdminReport"
-            }
+            },
+            "description": "这一页的内容。"
           },
           "nextCursor": {
+            "description": "下一页的游标；没有更多时为 null。",
             "type": [
               "string",
               "null"
@@ -6304,22 +6410,27 @@ export const openapiDocument: Record<string, unknown> = {
           "items",
           "nextCursor"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "一页举报"
       },
       "AdminUser": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "用户 ID。"
           },
           "handle": {
-            "type": "string"
+            "type": "string",
+            "description": "用户名。"
           },
           "displayName": {
-            "type": "string"
+            "type": "string",
+            "description": "显示名称。"
           },
           "role": {
+            "description": "角色。",
             "$ref": "#/components/schemas/UserRole"
           },
           "accountState": {
@@ -6328,9 +6439,11 @@ export const openapiDocument: Record<string, unknown> = {
               "active",
               "frozen",
               "deleted"
-            ]
+            ],
+            "description": "账号状态：active 正常；frozen 已冻结；deleted 已删除。"
           },
           "frozenReason": {
+            "description": "冻结理由；未冻结为 null。",
             "type": [
               "string",
               "null"
@@ -6338,11 +6451,13 @@ export const openapiDocument: Record<string, unknown> = {
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "注册时间。"
           },
           "repoCount": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "名下的仓库数。"
           },
           "quota": {
             "anyOf": [
@@ -6352,7 +6467,8 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "配额与用量；没有配额记录时为 null。"
           }
         },
         "required": [
@@ -6366,7 +6482,8 @@ export const openapiDocument: Record<string, unknown> = {
           "repoCount",
           "quota"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "管理页里的一个用户"
       },
       "AdminUserPage": {
         "type": "object",
@@ -6375,9 +6492,11 @@ export const openapiDocument: Record<string, unknown> = {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AdminUser"
-            }
+            },
+            "description": "这一页的内容。"
           },
           "nextCursor": {
+            "description": "下一页的游标；没有更多时为 null。",
             "type": [
               "string",
               "null"
@@ -6388,13 +6507,15 @@ export const openapiDocument: Record<string, unknown> = {
           "items",
           "nextCursor"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "一页用户"
       },
       "AuditEvent": {
         "type": "object",
         "properties": {
           "id": {
-            "type": "string"
+            "type": "string",
+            "description": "记录编号。"
           },
           "actor": {
             "type": "object",
@@ -6408,9 +6529,11 @@ export const openapiDocument: Record<string, unknown> = {
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "操作者的用户 ID；后台任务为 null。"
               },
               "handle": {
+                "description": "操作者的用户名；后台任务为 null。",
                 "type": [
                   "string",
                   "null"
@@ -6422,7 +6545,8 @@ export const openapiDocument: Record<string, unknown> = {
                   "user",
                   "admin",
                   "system"
-                ]
+                ],
+                "description": "操作者的类别：user 用户本人；admin 管理员；system 后台任务。"
               }
             },
             "required": [
@@ -6430,18 +6554,23 @@ export const openapiDocument: Record<string, unknown> = {
               "handle",
               "kind"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "操作者。"
           },
           "action": {
-            "type": "string"
+            "type": "string",
+            "description": "动作，例如 user.signup。"
           },
           "objectType": {
-            "type": "string"
+            "type": "string",
+            "description": "对象的类别。"
           },
           "objectId": {
-            "type": "string"
+            "type": "string",
+            "description": "对象的 ID。"
           },
           "reason": {
+            "description": "理由；没有填写时为 null。",
             "type": [
               "string",
               "null"
@@ -6452,9 +6581,11 @@ export const openapiDocument: Record<string, unknown> = {
             "propertyNames": {
               "type": "string"
             },
-            "additionalProperties": {}
+            "additionalProperties": {},
+            "description": "与这次操作有关的补充数据。"
           },
           "requestId": {
+            "description": "触发这次操作的请求编号；没有时为 null。",
             "type": [
               "string",
               "null"
@@ -6462,7 +6593,8 @@ export const openapiDocument: Record<string, unknown> = {
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "发生时间。"
           }
         },
         "required": [
@@ -6486,9 +6618,11 @@ export const openapiDocument: Record<string, unknown> = {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AuditEvent"
-            }
+            },
+            "description": "这一页的内容。"
           },
           "nextCursor": {
+            "description": "下一页的游标；没有更多时为 null。",
             "type": [
               "string",
               "null"
@@ -6499,7 +6633,8 @@ export const openapiDocument: Record<string, unknown> = {
           "items",
           "nextCursor"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "一页审计记录"
       },
       "CardDevice": {
         "type": "object",
@@ -6507,23 +6642,28 @@ export const openapiDocument: Record<string, unknown> = {
           "device": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 120
+            "maxLength": 120,
+            "description": "设备型号，例如 MacBook Air M2 16 GB。"
           },
           "runtime": {
             "type": "string",
-            "maxLength": 120
+            "maxLength": 120,
+            "description": "运行时与版本，例如 llama.cpp b4000。"
           },
           "performance": {
             "type": "string",
-            "maxLength": 160
+            "maxLength": 160,
+            "description": "实测速度，例如 42 tokens/s。"
           },
           "memory": {
             "type": "string",
-            "maxLength": 80
+            "maxLength": 80,
+            "description": "内存或显存占用，例如 1.8 GiB。"
           },
           "notes": {
             "type": "string",
-            "maxLength": 300
+            "maxLength": 300,
+            "description": "补充说明。"
           }
         },
         "required": [
@@ -6541,15 +6681,18 @@ export const openapiDocument: Record<string, unknown> = {
         "properties": {
           "input": {
             "type": "string",
-            "maxLength": 4000
+            "maxLength": 4000,
+            "description": "输入。"
           },
           "output": {
             "type": "string",
-            "maxLength": 4000
+            "maxLength": 4000,
+            "description": "模型的输出。"
           },
           "note": {
             "type": "string",
-            "maxLength": 500
+            "maxLength": 500,
+            "description": "补充说明。"
           }
         },
         "required": [
@@ -6565,18 +6708,22 @@ export const openapiDocument: Record<string, unknown> = {
         "properties": {
           "weightsSource": {
             "type": "string",
-            "maxLength": 1000
+            "maxLength": 1000,
+            "description": "权重来源：自行训练、从哪个上游转换或量化而来。"
           },
           "baseModel": {
             "type": "string",
-            "maxLength": 300
+            "maxLength": 300,
+            "description": "基础模型；从头训练的写明「无」。"
           },
           "redistribution": {
             "type": "string",
-            "maxLength": 1000
+            "maxLength": 1000,
+            "description": "再分发许可：依据什么有权在这里公开分发这些权重。"
           },
           "redistributionConfirmed": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "发布者确认上述声明属实。发布时必须为 true。"
           }
         },
         "required": [
@@ -6593,9 +6740,11 @@ export const openapiDocument: Record<string, unknown> = {
         "properties": {
           "sha256": {
             "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "客户端对整个文件计算的 SHA-256；服务端独立重算并比对。"
           },
           "parts": {
+            "description": "可选：客户端记录的分片 ETag，服务端与存储侧核对。",
             "maxItems": 10000,
             "type": "array",
             "items": {
@@ -6603,12 +6752,14 @@ export const openapiDocument: Record<string, unknown> = {
               "properties": {
                 "partNumber": {
                   "type": "integer",
-                  "minimum": 1
+                  "minimum": 1,
+                  "description": "片号。"
                 },
                 "etag": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 200
+                  "maxLength": 200,
+                  "description": "上传这一片时对象存储返回的 ETag。"
                 }
               },
               "required": [
@@ -6619,17 +6770,20 @@ export const openapiDocument: Record<string, unknown> = {
             }
           },
           "partStats": {
+            "description": "可选：这次上传里，客户端向对象存储传分片的次数和其中失败的次数（断网和用户暂停不算）。只用于统计分片失败率，不影响上传结果。",
             "type": "object",
             "properties": {
               "attempts": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 10000000
+                "maximum": 10000000,
+                "description": "向对象存储传分片的总次数。"
               },
               "failures": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 10000000
+                "maximum": 10000000,
+                "description": "其中失败的次数。"
               }
             },
             "required": [
@@ -6642,24 +6796,29 @@ export const openapiDocument: Record<string, unknown> = {
         "required": [
           "sha256"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "完成上传"
       },
       "CreateReleaseRequest": {
         "type": "object",
         "properties": {
           "version": {
+            "description": "版本号，例如 v1.0.0；可以稍后再填。",
             "type": "string",
             "minLength": 1,
             "maxLength": 64
           },
           "license": {
+            "description": "许可证；可以稍后再选。",
             "$ref": "#/components/schemas/LicenseId"
           },
           "copyFromLatest": {
+            "description": "沿用上一个已发布版本的文件（引用同一份已校验内容，不重复占用配额）。",
             "type": "boolean"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "新建草稿"
       },
       "CreateRepoRequest": {
         "type": "object",
@@ -6667,13 +6826,16 @@ export const openapiDocument: Record<string, unknown> = {
           "name": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 100
+            "maxLength": 100,
+            "description": "仓库名：字母、数字、点、下划线和连字符，首尾必须是字母或数字。同一用户名下不区分大小写判重。"
           },
           "summary": {
             "type": "string",
-            "maxLength": 200
+            "maxLength": 200,
+            "description": "一句话用途。"
           },
           "task": {
+            "description": "任务标签。",
             "$ref": "#/components/schemas/TaskId"
           }
         },
@@ -6682,7 +6844,8 @@ export const openapiDocument: Record<string, unknown> = {
           "summary",
           "task"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "创建仓库"
       },
       "CreateReportRequest": {
         "type": "object",
@@ -6692,26 +6855,32 @@ export const openapiDocument: Record<string, unknown> = {
             "enum": [
               "repo",
               "release"
-            ]
+            ],
+            "description": "举报的对象：repo 整个仓库；release 某个版本。"
           },
           "targetId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "对象的 ID。"
           },
           "category": {
+            "description": "类别。",
             "$ref": "#/components/schemas/ReportCategory"
           },
           "details": {
             "type": "string",
             "minLength": 10,
-            "maxLength": 5000
+            "maxLength": 5000,
+            "description": "具体情况。"
           },
           "contactEmail": {
+            "description": "未登录时必填，用于回复处理结果。",
             "type": "string",
             "maxLength": 254,
             "format": "email"
           },
           "rightsHolder": {
+            "description": "是否以权利人或其代理人的身份提出。",
             "type": "boolean"
           }
         },
@@ -6721,7 +6890,8 @@ export const openapiDocument: Record<string, unknown> = {
           "category",
           "details"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "提交举报"
       },
       "CreateUploadRequest": {
         "type": "object",
@@ -6729,13 +6899,16 @@ export const openapiDocument: Record<string, unknown> = {
           "path": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 1024
+            "maxLength": 1024,
+            "description": "文件在仓库内的路径，例如 model.Q4_K_M.gguf 或 tokenizer/config.json。"
           },
           "sizeBytes": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "description": "文件大小（字节）。"
           },
           "sha256": {
+            "description": "已知摘要时提供：仓库内已有相同内容则直接复用，不必重传。",
             "type": "string",
             "pattern": "^[0-9a-f]{64}$"
           }
@@ -6744,13 +6917,15 @@ export const openapiDocument: Record<string, unknown> = {
           "path",
           "sizeBytes"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "声明要上传的一个文件"
       },
       "CreateUploadResponse": {
         "type": "object",
         "properties": {
           "reused": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "true 表示复用了仓库内已校验的相同内容，没有创建上传会话。"
           },
           "upload": {
             "anyOf": [
@@ -6760,9 +6935,11 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "上传会话；复用已有内容时为 null。"
           },
           "file": {
+            "description": "草稿里的文件记录。",
             "$ref": "#/components/schemas/ReleaseFile"
           }
         },
@@ -6771,7 +6948,8 @@ export const openapiDocument: Record<string, unknown> = {
           "upload",
           "file"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "上传会话，或者复用已有内容的结果"
       },
       "DeleteAccountRequest": {
         "type": "object",
@@ -6779,7 +6957,8 @@ export const openapiDocument: Record<string, unknown> = {
           "confirmHandle": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 39
+            "maxLength": 39,
+            "description": "本人的用户名，用于确认。"
           }
         },
         "required": [
@@ -6792,29 +6971,36 @@ export const openapiDocument: Record<string, unknown> = {
         "type": "object",
         "properties": {
           "url": {
-            "type": "string"
+            "type": "string",
+            "description": "短期有效的下载地址，直接指向对象存储。不要长期保存或分享。"
           },
           "expiresAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "地址的过期时间。"
           },
           "sizeBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "文件大小（字节）。"
           },
           "sha256": {
             "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "文件内容的 SHA-256（小写十六进制）；下载后用它核对。"
           },
           "path": {
-            "type": "string"
+            "type": "string",
+            "description": "文件在仓库内的路径。"
           },
           "fileName": {
-            "type": "string"
+            "type": "string",
+            "description": "建议保存的文件名。"
           },
           "sessionId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "下载会话。续传时带回同一个会话，不会被重复计数。"
           }
         },
         "required": [
@@ -6826,7 +7012,8 @@ export const openapiDocument: Record<string, unknown> = {
           "fileName",
           "sessionId"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "下载授权"
       },
       "Error": {
         "type": "object",
@@ -6835,15 +7022,19 @@ export const openapiDocument: Record<string, unknown> = {
             "type": "object",
             "properties": {
               "code": {
-                "type": "string"
+                "type": "string",
+                "description": "稳定的机器可读错误码，例如 not_found、rate_limited。程序按它分支，不要解析 message。"
               },
               "message": {
-                "type": "string"
+                "type": "string",
+                "description": "给人看的说明。"
               },
               "requestId": {
-                "type": "string"
+                "type": "string",
+                "description": "本次请求的编号，与响应头 X-Request-Id 相同；反馈问题时请带上。"
               },
               "details": {
+                "description": "与这个错误有关的补充数据，内容随错误码而不同。",
                 "type": "object",
                 "propertyNames": {
                   "type": "string"
@@ -6851,18 +7042,22 @@ export const openapiDocument: Record<string, unknown> = {
                 "additionalProperties": {}
               },
               "issues": {
+                "description": "请求内容无效时逐项列出问题。",
                 "type": "array",
                 "items": {
                   "type": "object",
                   "properties": {
                     "path": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "出问题的字段。"
                     },
                     "code": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "问题的类别。"
                     },
                     "message": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "给人看的说明。"
                     }
                   },
                   "required": [
@@ -6874,6 +7069,7 @@ export const openapiDocument: Record<string, unknown> = {
                 }
               },
               "retryAfterSeconds": {
+                "description": "被限流或服务暂不可用时建议的重试等待秒数，与响应头 Retry-After 相同。",
                 "type": "integer"
               }
             },
@@ -6882,30 +7078,34 @@ export const openapiDocument: Record<string, unknown> = {
               "message",
               "requestId"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "错误信息。"
           }
         },
         "required": [
           "error"
         ],
         "additionalProperties": false,
-        "description": "统一错误结构"
+        "description": "统一错误结构：所有 4xx 和 5xx 响应的响应体都是它。"
       },
       "FileFailure": {
         "type": "object",
         "properties": {
           "code": {
-            "type": "string"
+            "type": "string",
+            "description": "原因的机器可读代码。"
           },
           "message": {
-            "type": "string"
+            "type": "string",
+            "description": "给人看的说明。"
           }
         },
         "required": [
           "code",
           "message"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "文件没有通过校验的原因"
       },
       "FileFormat": {
         "type": "string",
@@ -6929,7 +7129,7 @@ export const openapiDocument: Record<string, unknown> = {
           "failed",
           "quarantined"
         ],
-        "description": "文件检查状态"
+        "description": "文件检查状态：uploading 上传中；verifying 已传完，等待服务端校验；ready 校验通过；failed 内容破损或与声明不符；quarantined 内容可疑，已被隔离。"
       },
       "LicenseId": {
         "type": "string",
@@ -6957,52 +7157,64 @@ export const openapiDocument: Record<string, unknown> = {
         "properties": {
           "schemaVersion": {
             "type": "number",
-            "const": 1
+            "const": 1,
+            "description": "清单格式的版本。"
           },
           "releaseId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "版本 ID。"
           },
           "owner": {
-            "type": "string"
+            "type": "string",
+            "description": "发布者用户名。"
           },
           "repo": {
-            "type": "string"
+            "type": "string",
+            "description": "仓库的规范名。"
           },
           "version": {
-            "type": "string"
+            "type": "string",
+            "description": "版本号。"
           },
           "license": {
+            "description": "许可证。",
             "$ref": "#/components/schemas/LicenseId"
           },
           "licenseName": {
+            "description": "许可证的名称；没有时为 null。",
             "type": [
               "string",
               "null"
             ]
           },
           "licenseUrl": {
+            "description": "许可证全文的链接；没有时为 null。",
             "type": [
               "string",
               "null"
             ]
           },
           "card": {
+            "description": "发布时的模型卡。",
             "$ref": "#/components/schemas/ManifestCard"
           },
           "files": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ManifestFile"
-            }
+            },
+            "description": "全部文件，按路径排序。"
           },
           "totalSizeBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "全部文件的总大小（字节）。"
           },
           "publishedAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "发布时间。"
           }
         },
         "required": [
@@ -7026,34 +7238,42 @@ export const openapiDocument: Record<string, unknown> = {
         "type": "object",
         "properties": {
           "summary": {
-            "type": "string"
+            "type": "string",
+            "description": "发布时仓库的一句话用途。"
           },
           "task": {
+            "description": "发布时仓库的任务标签。",
             "$ref": "#/components/schemas/TaskId"
           },
           "description": {
-            "type": "string"
+            "type": "string",
+            "description": "说明正文，Markdown。"
           },
           "examples": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CardExample"
-            }
+            },
+            "description": "输入输出样例。"
           },
           "provenance": {
+            "description": "来源声明。",
             "$ref": "#/components/schemas/CardProvenance"
           },
           "intendedUse": {
-            "type": "string"
+            "type": "string",
+            "description": "适用范围，Markdown。"
           },
           "limitations": {
-            "type": "string"
+            "type": "string",
+            "description": "失败案例与已知局限，Markdown。"
           },
           "devices": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CardDevice"
-            }
+            },
+            "description": "实测设备。"
           }
         },
         "required": [
@@ -7074,20 +7294,25 @@ export const openapiDocument: Record<string, unknown> = {
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "文件 ID；下载时用它。"
           },
           "path": {
-            "type": "string"
+            "type": "string",
+            "description": "仓库内的规范路径。"
           },
           "sizeBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "文件大小（字节）。"
           },
           "sha256": {
             "type": "string",
-            "pattern": "^[0-9a-f]{64}$"
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "文件内容的 SHA-256（小写十六进制）；下载后用它核对。"
           },
           "format": {
+            "description": "文件格式。",
             "$ref": "#/components/schemas/FileFormat"
           }
         },
@@ -7098,31 +7323,39 @@ export const openapiDocument: Record<string, unknown> = {
           "sha256",
           "format"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "清单里的一个文件"
       },
       "Me": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "用户 ID。"
           },
           "handle": {
-            "type": "string"
+            "type": "string",
+            "description": "用户名；选定后不能修改。"
           },
           "displayName": {
-            "type": "string"
+            "type": "string",
+            "description": "显示名称。"
           },
           "bio": {
-            "type": "string"
+            "type": "string",
+            "description": "个人简介。"
           },
           "role": {
+            "description": "角色。",
             "$ref": "#/components/schemas/UserRole"
           },
           "accountState": {
+            "description": "账号状态。",
             "$ref": "#/components/schemas/AccountState"
           },
           "frozenReason": {
+            "description": "账号被冻结时的说明；未冻结为 null。",
             "type": [
               "string",
               "null"
@@ -7130,9 +7363,11 @@ export const openapiDocument: Record<string, unknown> = {
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "注册时间。"
           },
           "quota": {
+            "description": "配额与用量。",
             "$ref": "#/components/schemas/Quota"
           }
         },
@@ -7147,14 +7382,16 @@ export const openapiDocument: Record<string, unknown> = {
           "createdAt",
           "quota"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "本人资料"
       },
       "Meta": {
         "type": "object",
         "properties": {
           "apiVersion": {
             "type": "string",
-            "const": "v1"
+            "const": "v1",
+            "description": "接口版本。"
           },
           "environment": {
             "type": "string",
@@ -7163,19 +7400,23 @@ export const openapiDocument: Record<string, unknown> = {
               "test",
               "staging",
               "production"
-            ]
+            ],
+            "description": "运行环境。"
           },
           "features": {
             "type": "object",
             "properties": {
               "registrationOpen": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "是否开放新用户注册。"
               },
               "storageConfigured": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "对象存储是否已接入；未接入时不能上传和下载。"
               },
               "uploadsPaused": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "是否暂停了新上传（存储预算达到上限时）；已发布内容的浏览和下载不受影响。"
               },
               "authProviders": {
                 "type": "array",
@@ -7183,10 +7424,12 @@ export const openapiDocument: Record<string, unknown> = {
                   "type": "object",
                   "properties": {
                     "id": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "登录方的标识，用在登录接口的路径里。"
                     },
                     "name": {
-                      "type": "string"
+                      "type": "string",
+                      "description": "显示名称。"
                     }
                   },
                   "required": [
@@ -7194,7 +7437,8 @@ export const openapiDocument: Record<string, unknown> = {
                     "name"
                   ],
                   "additionalProperties": false
-                }
+                },
+                "description": "可用的登录方式。"
               }
             },
             "required": [
@@ -7203,45 +7447,56 @@ export const openapiDocument: Record<string, unknown> = {
               "uploadsPaused",
               "authProviders"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "已开放的功能。"
           },
           "limits": {
             "type": "object",
             "properties": {
               "maxFileBytes": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "单个文件的上限（字节）。"
               },
               "maxReleaseBytes": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "单个版本的上限（字节）。"
               },
               "accountBytes": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "每个账号默认的存储上限（字节）。"
               },
               "maxAuxFileBytes": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "JSON 与文本配套文件的单文件上限（字节）。"
               },
               "maxConcurrentUploads": {
-                "type": "integer"
+                "type": "integer",
+                "description": "每个账号同时进行的上传任务数。"
               },
               "maxFilesPerRelease": {
-                "type": "integer"
+                "type": "integer",
+                "description": "单个版本的文件数上限。"
               },
               "partSizeBytes": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "分片上传的固定分片大小（字节）；末片可以更小。"
               },
               "uploadSessionTtlSeconds": {
-                "type": "integer"
+                "type": "integer",
+                "description": "上传会话的有效期（秒）。"
               },
               "partUrlTtlSeconds": {
-                "type": "integer"
+                "type": "integer",
+                "description": "分片上传地址的有效期（秒）。"
               },
               "downloadUrlTtlSeconds": {
-                "type": "integer"
+                "type": "integer",
+                "description": "下载地址的有效期（秒）。"
               }
             },
             "required": [
@@ -7256,10 +7511,12 @@ export const openapiDocument: Record<string, unknown> = {
               "partUrlTtlSeconds",
               "downloadUrlTtlSeconds"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "当前的限额与有效期。"
           },
           "termsVersion": {
-            "type": "string"
+            "type": "string",
+            "description": "当前的服务条款版本。"
           }
         },
         "required": [
@@ -7277,32 +7534,38 @@ export const openapiDocument: Record<string, unknown> = {
         "properties": {
           "description": {
             "type": "string",
-            "maxLength": 50000
+            "maxLength": 50000,
+            "description": "说明正文，Markdown。按不可信内容渲染，原始 HTML 不生效。"
           },
           "examples": {
             "maxItems": 10,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CardExample"
-            }
+            },
+            "description": "输入输出样例。"
           },
           "provenance": {
+            "description": "来源声明。",
             "$ref": "#/components/schemas/CardProvenance"
           },
           "intendedUse": {
             "type": "string",
-            "maxLength": 10000
+            "maxLength": 10000,
+            "description": "适用范围，Markdown。"
           },
           "limitations": {
             "type": "string",
-            "maxLength": 10000
+            "maxLength": 10000,
+            "description": "失败案例与已知局限，Markdown。"
           },
           "devices": {
             "maxItems": 20,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CardDevice"
-            }
+            },
+            "description": "实测设备。"
           }
         },
         "required": [
@@ -7322,16 +7585,19 @@ export const openapiDocument: Record<string, unknown> = {
           "reason": {
             "type": "string",
             "minLength": 3,
-            "maxLength": 2000
+            "maxLength": 2000,
+            "description": "下架理由，记入审计记录。"
           },
           "purge": {
+            "description": "加急处置：跳过回收期，立即清除对象。清除后不能恢复。",
             "type": "boolean"
           }
         },
         "required": [
           "reason"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "下架"
       },
       "ModerationState": {
         "type": "string",
@@ -7340,47 +7606,54 @@ export const openapiDocument: Record<string, unknown> = {
           "approved",
           "quarantined"
         ],
-        "description": "内容审核状态"
+        "description": "内容审核状态：pending 还没有检查完；approved 检查通过；quarantined 已被隔离。"
       },
       "OpsStats": {
         "type": "object",
         "properties": {
           "generatedAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "这份统计生成的时间。"
           },
           "users": {
             "type": "object",
             "properties": {
               "total": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "用户总数。"
               },
               "frozen": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "其中被冻结的。"
               }
             },
             "required": [
               "total",
               "frozen"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "用户。"
           },
           "repos": {
             "type": "object",
             "properties": {
               "total": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "仓库总数。"
               },
               "published": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "已有公开版本的。"
               },
               "takenDown": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "已被下架的。"
               }
             },
             "required": [
@@ -7388,22 +7661,26 @@ export const openapiDocument: Record<string, unknown> = {
               "published",
               "takenDown"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "仓库。"
           },
           "storage": {
             "type": "object",
             "properties": {
               "liveBytes": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "已校验且仍被引用的字节数。"
               },
               "reservedBytes": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "进行中的上传预留的字节数。"
               },
               "pendingGcBytes": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "引用归零、等待回收的字节数。"
               },
               "hardCapBytes": {
                 "anyOf": [
@@ -7414,10 +7691,12 @@ export const openapiDocument: Record<string, unknown> = {
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "存储的硬上限（字节）；没有设置时为 null。"
               },
               "uploadsPaused": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "是否已暂停新上传。"
               },
               "backup": {
                 "type": "object",
@@ -7431,15 +7710,18 @@ export const openapiDocument: Record<string, unknown> = {
                       {
                         "type": "null"
                       }
-                    ]
+                    ],
+                    "description": "最近一轮备份结束的时间；从来没有运行过时为 null。"
                   },
                   "pendingObjects": {
                     "type": "integer",
-                    "minimum": 0
+                    "minimum": 0,
+                    "description": "应当有备份、还没有的内容的个数。"
                   },
                   "pendingBytes": {
                     "type": "integer",
-                    "minimum": 0
+                    "minimum": 0,
+                    "description": "这些内容的字节数。"
                   },
                   "oldestPendingSeconds": {
                     "anyOf": [
@@ -7449,7 +7731,8 @@ export const openapiDocument: Record<string, unknown> = {
                       {
                         "type": "null"
                       }
-                    ]
+                    ],
+                    "description": "其中等得最久的一份已经等了多少秒；没有时为 null。"
                   }
                 },
                 "required": [
@@ -7458,7 +7741,8 @@ export const openapiDocument: Record<string, unknown> = {
                   "pendingBytes",
                   "oldestPendingSeconds"
                 ],
-                "additionalProperties": false
+                "additionalProperties": false,
+                "description": "对象备份（另一个桶、另一套凭证）的进度。"
               }
             },
             "required": [
@@ -7469,18 +7753,21 @@ export const openapiDocument: Record<string, unknown> = {
               "uploadsPaused",
               "backup"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "存储。"
           },
           "uploads": {
             "type": "object",
             "properties": {
               "active": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "进行中的上传数。"
               },
               "verifying": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "等待校验的上传数。"
               },
               "oldestVerifyingSeconds": {
                 "anyOf": [
@@ -7490,19 +7777,23 @@ export const openapiDocument: Record<string, unknown> = {
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "等待校验最久的一个已经等了多少秒；没有时为 null。"
               },
               "failedLast24h": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "近 24 小时没有通过校验的上传数。"
               },
               "partAttemptsLast24h": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "近 24 小时浏览器上报的分片上传次数（上传完成时上报）。"
               },
               "partFailuresLast24h": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "其中失败的次数。"
               },
               "partFailureRate": {
                 "anyOf": [
@@ -7514,7 +7805,8 @@ export const openapiDocument: Record<string, unknown> = {
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "分片失败率，0 到 1；近 24 小时没有上报时为 null。"
               }
             },
             "required": [
@@ -7526,7 +7818,8 @@ export const openapiDocument: Record<string, unknown> = {
               "partFailuresLast24h",
               "partFailureRate"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "上传。"
           },
           "api": {
             "type": "object",
@@ -7535,15 +7828,18 @@ export const openapiDocument: Record<string, unknown> = {
                 "type": "object",
                 "properties": {
                   "windowMinutes": {
-                    "type": "integer"
+                    "type": "integer",
+                    "description": "窗口的长度（分钟）。"
                   },
                   "requests": {
                     "type": "integer",
-                    "minimum": 0
+                    "minimum": 0,
+                    "description": "请求数。"
                   },
                   "serverErrors": {
                     "type": "integer",
-                    "minimum": 0
+                    "minimum": 0,
+                    "description": "服务端出错（5xx）的次数；功能被主动停用或尚未接入时的 503 不算。"
                   },
                   "errorRate": {
                     "anyOf": [
@@ -7555,7 +7851,8 @@ export const openapiDocument: Record<string, unknown> = {
                       {
                         "type": "null"
                       }
-                    ]
+                    ],
+                    "description": "错误率，0 到 1；窗口内没有请求时为 null。"
                   }
                 },
                 "required": [
@@ -7564,18 +7861,21 @@ export const openapiDocument: Record<string, unknown> = {
                   "serverErrors",
                   "errorRate"
                 ],
-                "additionalProperties": false
+                "additionalProperties": false,
+                "description": "近一段时间：巡检按这个窗口判断要不要告警。"
               },
               "last24h": {
                 "type": "object",
                 "properties": {
                   "requests": {
                     "type": "integer",
-                    "minimum": 0
+                    "minimum": 0,
+                    "description": "请求数。"
                   },
                   "serverErrors": {
                     "type": "integer",
-                    "minimum": 0
+                    "minimum": 0,
+                    "description": "服务端出错（5xx）的次数。"
                   },
                   "errorRate": {
                     "anyOf": [
@@ -7587,7 +7887,8 @@ export const openapiDocument: Record<string, unknown> = {
                       {
                         "type": "null"
                       }
-                    ]
+                    ],
+                    "description": "错误率，0 到 1；没有请求时为 null。"
                   }
                 },
                 "required": [
@@ -7595,29 +7896,34 @@ export const openapiDocument: Record<string, unknown> = {
                   "serverErrors",
                   "errorRate"
                 ],
-                "additionalProperties": false
+                "additionalProperties": false,
+                "description": "近 24 小时。"
               }
             },
             "required": [
               "recent",
               "last24h"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "接口请求。"
           },
           "jobs": {
             "type": "object",
             "properties": {
               "queued": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "排队中的任务数。"
               },
               "running": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "执行中的任务数。"
               },
               "dead": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "多次失败后不再重试的任务数。"
               },
               "oldestQueuedSeconds": {
                 "anyOf": [
@@ -7627,7 +7933,8 @@ export const openapiDocument: Record<string, unknown> = {
                   {
                     "type": "null"
                   }
-                ]
+                ],
+                "description": "排队最久的任务已经等了多少秒；没有排队的任务时为 null。"
               }
             },
             "required": [
@@ -7636,39 +7943,47 @@ export const openapiDocument: Record<string, unknown> = {
               "dead",
               "oldestQueuedSeconds"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "后台任务。"
           },
           "reports": {
             "type": "object",
             "properties": {
               "open": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "待处理的举报数。"
               }
             },
             "required": [
               "open"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "举报。"
           },
           "cost": {
             "type": "object",
             "properties": {
               "month": {
-                "type": "string"
+                "type": "string",
+                "description": "统计月份，UTC，例如 2026-12。"
               },
               "classAOperations": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "对象存储的 A 类操作（写入、列出）次数。"
               },
               "classBOperations": {
                 "type": "integer",
-                "minimum": 0
+                "minimum": 0,
+                "description": "对象存储的 B 类操作（读取）次数。"
               },
               "estimatedUsd": {
-                "type": "number"
+                "type": "number",
+                "description": "按公布单价估算的本月对象存储费用（美元），不含免费额度与其他服务。"
               },
               "budgetUsd": {
+                "description": "月度预算（美元）；没有设置时为 null。",
                 "type": [
                   "number",
                   "null"
@@ -7682,7 +7997,8 @@ export const openapiDocument: Record<string, unknown> = {
               "estimatedUsd",
               "budgetUsd"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "费用估算。"
           }
         },
         "required": [
@@ -7703,6 +8019,7 @@ export const openapiDocument: Record<string, unknown> = {
         "type": "object",
         "properties": {
           "expectedLatestReleaseId": {
+            "description": "可选的并发保护：客户端认为的当前最新版本。与服务端不一致时返回 409，防止基于过期状态的发布覆盖更新的发布。尚无已发布版本时传 null。",
             "anyOf": [
               {
                 "type": "string",
@@ -7714,42 +8031,51 @@ export const openapiDocument: Record<string, unknown> = {
             ]
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "发布草稿"
       },
       "Quota": {
         "type": "object",
         "properties": {
           "storageLimitBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "账号的存储上限。"
           },
           "usedBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "已通过校验并被引用的文件占用。"
           },
           "reservedBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "进行中的上传预留的额度。"
           },
           "remainingBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "还可以使用的额度：上限减去已用和预留。"
           },
           "maxFileBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "单个文件的上限。"
           },
           "maxReleaseBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "单个版本的上限。"
           },
           "maxConcurrentUploads": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "同时进行的上传任务数上限。"
           },
           "activeUploads": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "当前进行中的上传任务数。"
           }
         },
         "required": [
@@ -7762,7 +8088,8 @@ export const openapiDocument: Record<string, unknown> = {
           "maxConcurrentUploads",
           "activeUploads"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "账号的配额与用量；容量的单位都是字节"
       },
       "ReasonRequest": {
         "type": "object",
@@ -7770,32 +8097,38 @@ export const openapiDocument: Record<string, unknown> = {
           "reason": {
             "type": "string",
             "minLength": 3,
-            "maxLength": 2000
+            "maxLength": 2000,
+            "description": "理由，记入审计记录。"
           }
         },
         "required": [
           "reason"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "需要写明理由的管理操作"
       },
       "ReleaseDetail": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "版本 ID。"
           },
           "repoId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "所属仓库的 ID。"
           },
           "version": {
+            "description": "版本号；草稿可以暂时没有（null）。",
             "type": [
               "string",
               "null"
             ]
           },
           "state": {
+            "description": "版本状态。",
             "$ref": "#/components/schemas/ReleaseState"
           },
           "license": {
@@ -7806,26 +8139,32 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "许可证；草稿还没有选择时为 null。"
           },
           "totalSizeBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "文件总大小（字节）。"
           },
           "fileCount": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "文件数。"
           },
           "isLatest": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "是否是仓库的最新版本。"
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "创建时间。"
           },
           "updatedAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "最近修改时间。"
           },
           "publishedAt": {
             "anyOf": [
@@ -7836,34 +8175,43 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "发布时间；草稿为 null。"
           },
           "revision": {
-            "type": "integer"
+            "type": "integer",
+            "description": "版本戳：修改草稿时放进 If-Match。"
           },
           "repo": {
             "type": "object",
             "properties": {
               "id": {
                 "type": "string",
-                "format": "uuid"
+                "format": "uuid",
+                "description": "仓库 ID。"
               },
               "owner": {
+                "description": "发布者。",
                 "$ref": "#/components/schemas/UserRef"
               },
               "name": {
-                "type": "string"
+                "type": "string",
+                "description": "展示用的仓库名。"
               },
               "slug": {
-                "type": "string"
+                "type": "string",
+                "description": "网址里使用的规范名。"
               },
               "summary": {
-                "type": "string"
+                "type": "string",
+                "description": "一句话用途。"
               },
               "task": {
+                "description": "任务标签。",
                 "$ref": "#/components/schemas/TaskId"
               },
               "state": {
+                "description": "仓库状态。",
                 "$ref": "#/components/schemas/RepoState"
               }
             },
@@ -7876,28 +8224,33 @@ export const openapiDocument: Record<string, unknown> = {
               "task",
               "state"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "所属仓库。"
           },
           "licenseName": {
+            "description": "许可证的名称：列表里的许可证给出标准名称，「其他许可证」给出发布者填写的名称；还没有选择时为 null。",
             "type": [
               "string",
               "null"
             ]
           },
           "licenseUrl": {
+            "description": "许可证全文的链接；没有时为 null。",
             "type": [
               "string",
               "null"
             ]
           },
           "card": {
+            "description": "模型卡。",
             "$ref": "#/components/schemas/ModelCard"
           },
           "files": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReleaseFile"
-            }
+            },
+            "description": "文件及其检查状态。"
           },
           "manifest": {
             "anyOf": [
@@ -7907,9 +8260,11 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "已发布版本的固定清单；草稿为 null。"
           },
           "permalink": {
+            "description": "已发布版本的永久链接（指向网页的版本页）；草稿为 null。",
             "type": [
               "string",
               "null"
@@ -7925,13 +8280,16 @@ export const openapiDocument: Record<string, unknown> = {
                     "enum": [
                       "owner",
                       "admin"
-                    ]
+                    ],
+                    "description": "由谁执行：owner 发布者撤下；admin 管理员下架。"
                   },
                   "at": {
                     "type": "string",
-                    "format": "date-time"
+                    "format": "date-time",
+                    "description": "时间。"
                   },
                   "reason": {
+                    "description": "理由；没有填写时为 null。",
                     "type": [
                       "string",
                       "null"
@@ -7948,19 +8306,22 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "版本被撤下或下架时的记录；只对本人和管理员返回（其他人请求时会收到 410），否则为 null。"
           },
           "viewer": {
             "type": "object",
             "properties": {
               "canEdit": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "是否可以修改：发布者本人，版本还是草稿，并且仓库没有被下架。"
               }
             },
             "required": [
               "canEdit"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "当前访问者与这个版本的关系。"
           }
         },
         "required": [
@@ -7986,21 +8347,25 @@ export const openapiDocument: Record<string, unknown> = {
           "removal",
           "viewer"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "版本详情：摘要加上模型卡、文件和清单"
       },
       "ReleaseFile": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "文件 ID。"
           },
           "path": {
-            "type": "string"
+            "type": "string",
+            "description": "仓库内的规范路径。"
           },
           "sizeBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "文件大小（字节）。"
           },
           "sha256": {
             "anyOf": [
@@ -8011,15 +8376,19 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "服务端独立计算的 SHA-256（小写十六进制）；校验完成前为 null。"
           },
           "format": {
+            "description": "文件格式。",
             "$ref": "#/components/schemas/FileFormat"
           },
           "state": {
+            "description": "检查状态。",
             "$ref": "#/components/schemas/FileState"
           },
           "moderation": {
+            "description": "审核状态。",
             "$ref": "#/components/schemas/ModerationState"
           },
           "failure": {
@@ -8030,7 +8399,8 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "没有通过校验的原因；没有失败时为 null。"
           },
           "upload": {
             "anyOf": [
@@ -8039,14 +8409,17 @@ export const openapiDocument: Record<string, unknown> = {
                 "properties": {
                   "id": {
                     "type": "string",
-                    "format": "uuid"
+                    "format": "uuid",
+                    "description": "上传会话 ID。"
                   },
                   "status": {
+                    "description": "会话状态。",
                     "$ref": "#/components/schemas/UploadStatus"
                   },
                   "expiresAt": {
                     "type": "string",
-                    "format": "date-time"
+                    "format": "date-time",
+                    "description": "会话期限。"
                   }
                 },
                 "required": [
@@ -8059,7 +8432,8 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "进行中的上传会话；只对本人返回，其余情况为 null。"
           },
           "details": {
             "anyOf": [
@@ -8073,11 +8447,13 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "格式检查得到的摘要信息，例如 GGUF 的架构与量化方式；没有时为 null。"
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "加入这个版本的时间。"
           }
         },
         "required": [
@@ -8093,7 +8469,8 @@ export const openapiDocument: Record<string, unknown> = {
           "details",
           "createdAt"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "版本里的一个文件及其检查状态"
       },
       "ReleasePage": {
         "type": "object",
@@ -8102,9 +8479,11 @@ export const openapiDocument: Record<string, unknown> = {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ReleaseSummary"
-            }
+            },
+            "description": "这一页的内容。"
           },
           "nextCursor": {
+            "description": "下一页的游标；没有更多时为 null。",
             "type": [
               "string",
               "null"
@@ -8115,7 +8494,8 @@ export const openapiDocument: Record<string, unknown> = {
           "items",
           "nextCursor"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "一页版本"
       },
       "ReleaseState": {
         "type": "string",
@@ -8124,26 +8504,31 @@ export const openapiDocument: Record<string, unknown> = {
           "published",
           "removed",
           "taken_down"
-        ]
+        ],
+        "description": "版本状态：draft 草稿，只有本人可见；published 已发布；removed 已被发布者撤下；taken_down 已被管理员下架。"
       },
       "ReleaseSummary": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "版本 ID。"
           },
           "repoId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "所属仓库的 ID。"
           },
           "version": {
+            "description": "版本号；草稿可以暂时没有（null）。",
             "type": [
               "string",
               "null"
             ]
           },
           "state": {
+            "description": "版本状态。",
             "$ref": "#/components/schemas/ReleaseState"
           },
           "license": {
@@ -8154,26 +8539,32 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "许可证；草稿还没有选择时为 null。"
           },
           "totalSizeBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "文件总大小（字节）。"
           },
           "fileCount": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "文件数。"
           },
           "isLatest": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "是否是仓库的最新版本。"
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "创建时间。"
           },
           "updatedAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "最近修改时间。"
           },
           "publishedAt": {
             "anyOf": [
@@ -8184,7 +8575,8 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "发布时间；草稿为 null。"
           }
         },
         "required": [
@@ -8200,41 +8592,51 @@ export const openapiDocument: Record<string, unknown> = {
           "updatedAt",
           "publishedAt"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "版本摘要：列表里的一项"
       },
       "RepoDetail": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "仓库 ID。"
           },
           "owner": {
+            "description": "发布者。",
             "$ref": "#/components/schemas/UserRef"
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "展示用的仓库名，保留大小写。"
           },
           "slug": {
-            "type": "string"
+            "type": "string",
+            "description": "网址里使用的规范名，小写。"
           },
           "summary": {
-            "type": "string"
+            "type": "string",
+            "description": "一句话用途。"
           },
           "task": {
+            "description": "任务标签。",
             "$ref": "#/components/schemas/TaskId"
           },
           "visibility": {
             "type": "string",
             "enum": [
               "public"
-            ]
+            ],
+            "description": "可见范围；目前只有 public。"
           },
           "state": {
+            "description": "仓库状态。",
             "$ref": "#/components/schemas/RepoState"
           },
           "published": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "是否已有公开版本；没有时只有本人可见（私有草稿）。"
           },
           "license": {
             "anyOf": [
@@ -8244,27 +8646,33 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "最新版本的许可证；尚未发布时为 null。"
           },
           "formats": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/WeightFormat"
-            }
+            },
+            "description": "最新版本包含的权重格式。"
           },
           "totalSizeBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "最新版本的总大小（字节）。"
           },
           "starCount": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "星标数。"
           },
           "downloadCount": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "下载次数。口径：成功签发的独立下载会话数。"
           },
           "latestVersion": {
+            "description": "最新版本的版本号；尚未发布时为 null。",
             "type": [
               "string",
               "null"
@@ -8279,18 +8687,22 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "最新版本的 ID；尚未发布时为 null。"
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "创建时间。"
           },
           "updatedAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "最近一次发布的时间；尚未发布时为创建时间。"
           },
           "revision": {
-            "type": "integer"
+            "type": "integer",
+            "description": "版本戳：修改仓库时放进 If-Match。"
           },
           "draftReleaseId": {
             "anyOf": [
@@ -8301,7 +8713,8 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "进行中的草稿的 ID；只对本人和管理员返回，没有草稿或无权查看时为 null。"
           },
           "moderation": {
             "anyOf": [
@@ -8310,10 +8723,12 @@ export const openapiDocument: Record<string, unknown> = {
                 "properties": {
                   "takenDownAt": {
                     "type": "string",
-                    "format": "date-time"
+                    "format": "date-time",
+                    "description": "下架时间。"
                   },
                   "reason": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "处置理由。"
                   }
                 },
                 "required": [
@@ -8325,19 +8740,23 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "仓库被下架时的处置记录；只对本人和管理员返回（其他人请求已下架的仓库会收到 410），未下架时为 null。"
           },
           "viewer": {
             "type": "object",
             "properties": {
               "starred": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "是否已点星；未登录为 false。"
               },
               "isOwner": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "是否是发布者本人。"
               },
               "canEdit": {
-                "type": "boolean"
+                "type": "boolean",
+                "description": "是否可以修改：发布者本人，并且仓库没有被下架。"
               }
             },
             "required": [
@@ -8345,7 +8764,8 @@ export const openapiDocument: Record<string, unknown> = {
               "isOwner",
               "canEdit"
             ],
-            "additionalProperties": false
+            "additionalProperties": false,
+            "description": "当前访问者与这个仓库的关系。"
           }
         },
         "required": [
@@ -8372,7 +8792,8 @@ export const openapiDocument: Record<string, unknown> = {
           "moderation",
           "viewer"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "仓库详情：摘要加上只在详情里给出的内容"
       },
       "RepoPage": {
         "type": "object",
@@ -8381,9 +8802,11 @@ export const openapiDocument: Record<string, unknown> = {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/RepoSummary"
-            }
+            },
+            "description": "这一页的内容。"
           },
           "nextCursor": {
+            "description": "下一页的游标；没有更多时为 null。",
             "type": [
               "string",
               "null"
@@ -8394,7 +8817,8 @@ export const openapiDocument: Record<string, unknown> = {
           "items",
           "nextCursor"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "一页仓库"
       },
       "RepoState": {
         "type": "string",
@@ -8402,41 +8826,51 @@ export const openapiDocument: Record<string, unknown> = {
           "active",
           "taken_down",
           "deleted"
-        ]
+        ],
+        "description": "仓库状态：active 正常；taken_down 已被管理员下架；deleted 已被发布者删除。"
       },
       "RepoSummary": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "仓库 ID。"
           },
           "owner": {
+            "description": "发布者。",
             "$ref": "#/components/schemas/UserRef"
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "展示用的仓库名，保留大小写。"
           },
           "slug": {
-            "type": "string"
+            "type": "string",
+            "description": "网址里使用的规范名，小写。"
           },
           "summary": {
-            "type": "string"
+            "type": "string",
+            "description": "一句话用途。"
           },
           "task": {
+            "description": "任务标签。",
             "$ref": "#/components/schemas/TaskId"
           },
           "visibility": {
             "type": "string",
             "enum": [
               "public"
-            ]
+            ],
+            "description": "可见范围；目前只有 public。"
           },
           "state": {
+            "description": "仓库状态。",
             "$ref": "#/components/schemas/RepoState"
           },
           "published": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "是否已有公开版本；没有时只有本人可见（私有草稿）。"
           },
           "license": {
             "anyOf": [
@@ -8446,27 +8880,33 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "最新版本的许可证；尚未发布时为 null。"
           },
           "formats": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/WeightFormat"
-            }
+            },
+            "description": "最新版本包含的权重格式。"
           },
           "totalSizeBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "最新版本的总大小（字节）。"
           },
           "starCount": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "星标数。"
           },
           "downloadCount": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "下载次数。口径：成功签发的独立下载会话数。"
           },
           "latestVersion": {
+            "description": "最新版本的版本号；尚未发布时为 null。",
             "type": [
               "string",
               "null"
@@ -8481,15 +8921,18 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "最新版本的 ID；尚未发布时为 null。"
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "创建时间。"
           },
           "updatedAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "最近一次发布的时间；尚未发布时为创建时间。"
           }
         },
         "required": [
@@ -8512,7 +8955,8 @@ export const openapiDocument: Record<string, unknown> = {
           "createdAt",
           "updatedAt"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "仓库摘要：列表里的一项"
       },
       "ReportAction": {
         "type": "string",
@@ -8521,7 +8965,8 @@ export const openapiDocument: Record<string, unknown> = {
           "takedown_repo",
           "takedown_release",
           "freeze_owner"
-        ]
+        ],
+        "description": "处置动作：dismiss 不予处置；takedown_repo 下架整个仓库；takedown_release 下架这个版本；freeze_owner 冻结发布者。"
       },
       "ReportCategory": {
         "type": "string",
@@ -8533,20 +8978,24 @@ export const openapiDocument: Record<string, unknown> = {
           "privacy",
           "spam",
           "other"
-        ]
+        ],
+        "description": "举报类别：copyright 侵犯版权或其他权利；license 许可证问题；malware 恶意或可疑文件；illegal 违法内容；privacy 泄露隐私；spam 垃圾或误导信息；other 其他。"
       },
       "ReportDecisionRequest": {
         "type": "object",
         "properties": {
           "action": {
+            "description": "处置动作。",
             "$ref": "#/components/schemas/ReportAction"
           },
           "reason": {
             "type": "string",
             "minLength": 3,
-            "maxLength": 2000
+            "maxLength": 2000,
+            "description": "处置理由：记入审计记录，举报人凭查询凭证可以看到。"
           },
           "purge": {
+            "description": "加急处置：跳过回收期，立即清除对象。清除后不能恢复。",
             "type": "boolean"
           }
         },
@@ -8554,24 +9003,29 @@ export const openapiDocument: Record<string, unknown> = {
           "action",
           "reason"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "处理一条举报"
       },
       "ReportReceipt": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "举报编号。"
           },
           "status": {
+            "description": "处理状态。",
             "$ref": "#/components/schemas/ReportStatusValue"
           },
           "trackingCode": {
-            "type": "string"
+            "type": "string",
+            "description": "查询处理进度的凭证，只在提交时返回一次。"
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "提交时间。"
           }
         },
         "required": [
@@ -8580,24 +9034,29 @@ export const openapiDocument: Record<string, unknown> = {
           "trackingCode",
           "createdAt"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "举报回执"
       },
       "ReportStatus": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "举报编号。"
           },
           "status": {
+            "description": "处理状态。",
             "$ref": "#/components/schemas/ReportStatusValue"
           },
           "category": {
+            "description": "类别。",
             "$ref": "#/components/schemas/ReportCategory"
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "提交时间。"
           },
           "decidedAt": {
             "anyOf": [
@@ -8608,7 +9067,8 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "处理时间；尚未处理时为 null。"
           },
           "action": {
             "anyOf": [
@@ -8618,9 +9078,11 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "处置动作；尚未处理时为 null。"
           },
           "reason": {
+            "description": "处置理由；尚未处理时为 null。",
             "type": [
               "string",
               "null"
@@ -8636,7 +9098,8 @@ export const openapiDocument: Record<string, unknown> = {
           "action",
           "reason"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "举报的处理进度"
       },
       "ReportStatusValue": {
         "type": "string",
@@ -8644,7 +9107,8 @@ export const openapiDocument: Record<string, unknown> = {
           "open",
           "actioned",
           "dismissed"
-        ]
+        ],
+        "description": "举报的处理状态：open 处理中；actioned 已处置；dismissed 不予处置。"
       },
       "SessionInfo": {
         "type": "object",
@@ -8655,7 +9119,8 @@ export const openapiDocument: Record<string, unknown> = {
               "anonymous",
               "signup_pending",
               "authenticated"
-            ]
+            ],
+            "description": "会话状态：anonymous 未登录；signup_pending 已通过登录方验证，还没有选定用户名；authenticated 已登录。"
           },
           "user": {
             "anyOf": [
@@ -8665,7 +9130,8 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "已登录时是本人资料，否则为 null。"
           },
           "signup": {
             "anyOf": [
@@ -8673,13 +9139,16 @@ export const openapiDocument: Record<string, unknown> = {
                 "type": "object",
                 "properties": {
                   "provider": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "登录方的标识，例如 github。"
                   },
                   "suggestedHandle": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "建议的用户名；推不出合适的名字时为空串。"
                   },
                   "displayName": {
-                    "type": "string"
+                    "type": "string",
+                    "description": "登录方提供的显示名称。"
                   }
                 },
                 "required": [
@@ -8692,7 +9161,8 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "首次登录、尚未选定用户名时给出建议值；其他状态为 null。"
           }
         },
         "required": [
@@ -8700,7 +9170,8 @@ export const openapiDocument: Record<string, unknown> = {
           "user",
           "signup"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "当前会话"
       },
       "SignPartsRequest": {
         "type": "object",
@@ -8713,13 +9184,15 @@ export const openapiDocument: Record<string, unknown> = {
               "type": "integer",
               "minimum": 1,
               "maximum": 10000
-            }
+            },
+            "description": "要签发上传地址的片号。"
           }
         },
         "required": [
           "partNumbers"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "为若干分片申请上传地址"
       },
       "SignPartsResponse": {
         "type": "object",
@@ -8728,35 +9201,42 @@ export const openapiDocument: Record<string, unknown> = {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SignedPart"
-            }
+            },
+            "description": "各片的上传地址。"
           }
         },
         "required": [
           "parts"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "分片的上传地址"
       },
       "SignedPart": {
         "type": "object",
         "properties": {
           "partNumber": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "description": "片号。"
           },
           "url": {
-            "type": "string"
+            "type": "string",
+            "description": "短时有效，只能向这个对象、这次会话的这一片写入。请求时不要附带 Cookie。"
           },
           "method": {
             "type": "string",
-            "const": "PUT"
+            "const": "PUT",
+            "description": "请求方法。"
           },
           "sizeBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "这一片必须恰好是这么多字节；长度已绑定在签名里。"
           },
           "expiresAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "地址的过期时间。"
           }
         },
         "required": [
@@ -8766,7 +9246,8 @@ export const openapiDocument: Record<string, unknown> = {
           "sizeBytes",
           "expiresAt"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "一个分片的上传地址"
       },
       "SignupRequest": {
         "type": "object",
@@ -8774,32 +9255,38 @@ export const openapiDocument: Record<string, unknown> = {
           "handle": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 39
+            "maxLength": 39,
+            "description": "用户名：小写字母、数字和连字符，不能以连字符开头或结尾，连字符不能连续。选定后不能修改。"
           },
           "displayName": {
+            "description": "显示名称；不填则用登录方提供的名称。",
             "type": "string",
             "maxLength": 80
           },
           "acceptTerms": {
             "type": "boolean",
-            "const": true
+            "const": true,
+            "description": "必须为 true：同意当前版本的服务条款与隐私说明。"
           }
         },
         "required": [
           "handle",
           "acceptTerms"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "完成注册"
       },
       "StarState": {
         "type": "object",
         "properties": {
           "starred": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "当前用户是否已点星。"
           },
           "starCount": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "仓库的星标总数。"
           }
         },
         "required": [
@@ -8837,32 +9324,39 @@ export const openapiDocument: Record<string, unknown> = {
         "type": "object",
         "properties": {
           "displayName": {
+            "description": "新的显示名称。",
             "type": "string",
             "maxLength": 80
           },
           "bio": {
+            "description": "新的个人简介。",
             "type": "string",
             "maxLength": 500
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "修改个人资料；只带上要修改的字段"
       },
       "UpdateQuotaRequest": {
         "type": "object",
         "properties": {
           "storageLimitBytes": {
+            "description": "新的存储上限（字节）。",
             "type": "integer",
             "minimum": 0
           },
           "maxFileBytes": {
+            "description": "新的单文件上限（字节）。",
             "type": "integer",
             "minimum": 0
           },
           "maxReleaseBytes": {
+            "description": "新的单版本上限（字节）。",
             "type": "integer",
             "minimum": 0
           },
           "maxConcurrentUploads": {
+            "description": "新的并发上传数上限。",
             "type": "integer",
             "minimum": 0,
             "maximum": 64
@@ -8870,18 +9364,21 @@ export const openapiDocument: Record<string, unknown> = {
           "reason": {
             "type": "string",
             "minLength": 3,
-            "maxLength": 2000
+            "maxLength": 2000,
+            "description": "调整理由，记入审计记录。"
           }
         },
         "required": [
           "reason"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "调整一个用户的配额；只带上要修改的项"
       },
       "UpdateReleaseRequest": {
         "type": "object",
         "properties": {
           "version": {
+            "description": "版本号：字母、数字、点、下划线和连字符，首尾必须是字母或数字；传 null 清空。",
             "anyOf": [
               {
                 "type": "string",
@@ -8894,6 +9391,7 @@ export const openapiDocument: Record<string, unknown> = {
             ]
           },
           "license": {
+            "description": "许可证；传 null 清空。",
             "anyOf": [
               {
                 "$ref": "#/components/schemas/LicenseId"
@@ -8904,6 +9402,7 @@ export const openapiDocument: Record<string, unknown> = {
             ]
           },
           "licenseName": {
+            "description": "许可证名称；选择「其他许可证」时必填。",
             "anyOf": [
               {
                 "type": "string",
@@ -8915,6 +9414,7 @@ export const openapiDocument: Record<string, unknown> = {
             ]
           },
           "licenseUrl": {
+            "description": "许可证全文的链接，以 http:// 或 https:// 开头。",
             "anyOf": [
               {
                 "type": "string",
@@ -8926,60 +9426,74 @@ export const openapiDocument: Record<string, unknown> = {
             ]
           },
           "card": {
+            "description": "模型卡；带上时整份替换。",
             "$ref": "#/components/schemas/ModelCard"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "修改草稿；只带上要修改的字段"
       },
       "UpdateRepoRequest": {
         "type": "object",
         "properties": {
           "summary": {
+            "description": "新的一句话用途。",
             "type": "string",
             "maxLength": 200
           },
           "task": {
+            "description": "新的任务标签。",
             "$ref": "#/components/schemas/TaskId"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "修改仓库；只带上要修改的字段"
       },
       "UploadSession": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "上传会话 ID。"
           },
           "releaseId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "所属草稿的 ID。"
           },
           "fileId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "对应的文件 ID。"
           },
           "path": {
-            "type": "string"
+            "type": "string",
+            "description": "文件在仓库内的规范路径。"
           },
           "sizeBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "文件大小（字节）。"
           },
           "partSizeBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "固定分片大小（字节）；末片可以更小。"
           },
           "partCount": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "description": "分片总数。"
           },
           "status": {
+            "description": "会话状态。",
             "$ref": "#/components/schemas/UploadStatus"
           },
           "expiresAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "会话期限。继续签发分片会顺延，超过期限后由后台中止并释放配额。"
           },
           "declaredSha256": {
             "anyOf": [
@@ -8990,15 +9504,18 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "创建会话时声明的整文件 SHA-256（没有声明时为 null）。续传时客户端用它确认重新选择的是同一个文件，不必等到合并后才发现内容不同。"
           },
           "uploadedParts": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/UploadedPart"
-            }
+            },
+            "description": "对象存储上已经存在的分片（以存储侧为准）；只在上传中返回。"
           },
           "nextPartsCursor": {
+            "description": "已传分片一页放不下时的下一页游标；没有更多时为 null。",
             "type": [
               "string",
               "null"
@@ -9012,7 +9529,8 @@ export const openapiDocument: Record<string, unknown> = {
               {
                 "type": "null"
               }
-            ]
+            ],
+            "description": "失败的原因；没有失败时为 null。"
           }
         },
         "required": [
@@ -9030,7 +9548,8 @@ export const openapiDocument: Record<string, unknown> = {
           "nextPartsCursor",
           "failure"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "一个文件的上传会话"
       },
       "UploadStatus": {
         "type": "string",
@@ -9042,21 +9561,25 @@ export const openapiDocument: Record<string, unknown> = {
           "failed",
           "aborted",
           "expired"
-        ]
+        ],
+        "description": "上传会话的状态：uploading 正在传分片；completing 正在合并分片；verifying 等待或正在校验；verified 校验通过；failed 校验未通过；aborted 已中止；expired 超过期限被清理。"
       },
       "UploadedPart": {
         "type": "object",
         "properties": {
           "partNumber": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "description": "片号，从 1 开始。"
           },
           "etag": {
-            "type": "string"
+            "type": "string",
+            "description": "对象存储为这一片返回的 ETag。"
           },
           "sizeBytes": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "这一片的字节数。"
           }
         },
         "required": [
@@ -9064,31 +9587,38 @@ export const openapiDocument: Record<string, unknown> = {
           "etag",
           "sizeBytes"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "对象存储上已经存在的一个分片"
       },
       "UserProfile": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "用户 ID。"
           },
           "handle": {
-            "type": "string"
+            "type": "string",
+            "description": "用户名。"
           },
           "displayName": {
-            "type": "string"
+            "type": "string",
+            "description": "显示名称。"
           },
           "bio": {
-            "type": "string"
+            "type": "string",
+            "description": "个人简介。"
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "注册时间。"
           },
           "publicRepoCount": {
             "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "description": "已有公开版本的仓库数。"
           }
         },
         "required": [
@@ -9099,20 +9629,24 @@ export const openapiDocument: Record<string, unknown> = {
           "createdAt",
           "publicRepoCount"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "公开的个人主页信息"
       },
       "UserRef": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "用户 ID。"
           },
           "handle": {
-            "type": "string"
+            "type": "string",
+            "description": "用户名：网址里使用，只有小写字母、数字和连字符。"
           },
           "displayName": {
-            "type": "string"
+            "type": "string",
+            "description": "显示名称。"
           }
         },
         "required": [
@@ -9120,14 +9654,16 @@ export const openapiDocument: Record<string, unknown> = {
           "handle",
           "displayName"
         ],
-        "additionalProperties": false
+        "additionalProperties": false,
+        "description": "对一个用户的引用"
       },
       "UserRole": {
         "type": "string",
         "enum": [
           "user",
           "admin"
-        ]
+        ],
+        "description": "角色：user 普通用户；admin 管理员。"
       },
       "WeightFormat": {
         "type": "string",

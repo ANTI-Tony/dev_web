@@ -6,8 +6,11 @@ import { z } from 'zod';
 import { ERROR_STATUS_DESCRIPTIONS, TAGS, routes, type RouteDef } from './routes';
 import './schemas';
 
-/** 契约版本。接口有不兼容变更时升主版本并换路径前缀。 */
-export const CONTRACT_VERSION = '1.0.0';
+/**
+ * 契约版本。接口有不兼容变更时升主版本并换路径前缀；
+ * 新增接口或字段升次版本，只改说明文字升修订号。
+ */
+export const CONTRACT_VERSION = '1.0.1';
 
 export const SESSION_COOKIE_NAME = '__Host-damox_session';
 
@@ -54,15 +57,15 @@ function isOptionalInput(schema: z.ZodType): boolean {
 
 function parametersFrom(shape: Record<string, z.ZodType>, location: 'path' | 'query'): Json[] {
   return Object.entries(shape).map(([name, schema]) => {
-    const json = toSchema(schema, 'input');
-    const description = typeof json.description === 'string' ? json.description : undefined;
+    // 说明写在参数上，不在它的类型里再重复一遍。
+    const { description, ...json } = toSchema(schema, 'input');
     const parameter: Json = {
       name,
       in: location,
       required: location === 'path' ? true : !isOptionalInput(schema),
       schema: json,
     };
-    if (description) parameter.description = description;
+    if (typeof description === 'string' && description) parameter.description = description;
     return parameter;
   });
 }
@@ -177,10 +180,8 @@ export function buildOpenApiDocument(): Json {
         '- 错误：401 需要登录，403 无权，404 不存在或不可见，409 并发冲突，410 已下架，413 超限，422 内容无效，429 限流并在 `Retry-After` 给出重试提示。',
       ].join('\n'),
     },
-    servers: [
-      { url: '/api/v1', description: '与网页同源（默认部署方式）' },
-      { url: 'https://api.damox.dev/v1', description: '独立部署的 API 域名' },
-    ],
+    // 相对地址：以提供这份文档的站点为准。接口独立部署到别的域名时，在这里补上那个地址。
+    servers: [{ url: '/api/v1', description: '与网页同源' }],
     tags: TAGS.map((tag) => ({ ...tag })),
     paths,
     components: {

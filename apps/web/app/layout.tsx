@@ -1,11 +1,12 @@
 import type { Metadata, Viewport } from 'next';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { NavigationProgress } from '@/components/navigation-progress';
 import { AppProviders, OfflineBanner } from '@/components/providers';
 import { TopBar } from '@/components/top-bar';
 import type { ThemeChoice } from '@/components/top-bar-client';
+import { CURRENT_URL_HEADER, headerSearchFromUrl } from '@/lib/header-search';
 import { getBackendPublicUrl } from '@/lib/server/site';
 import { getMeta, getSessionView } from '@/lib/server/api';
 import { SITE_DESCRIPTION, SITE_NAME, SITE_TAGLINE, siteIndexable } from '@/lib/site';
@@ -53,8 +54,9 @@ function readTheme(value: string | undefined): ThemeChoice {
 }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
-  const [{ session, degraded }, meta, cookieStore] = await Promise.all([getSessionView(), getMeta(), cookies()]);
+  const [{ session, degraded }, meta, cookieStore, requestHeaders] = await Promise.all([getSessionView(), getMeta(), cookies(), headers()]);
   const theme = readTheme(cookieStore.get('damox_theme')?.value);
+  const search = headerSearchFromUrl(requestHeaders.get(CURRENT_URL_HEADER));
   const user = session.user;
   const environmentNote = meta ? ENVIRONMENT_NOTE[meta.environment] : undefined;
 
@@ -66,7 +68,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </a>
         <AppProviders session={session} meta={meta}>
           <NavigationProgress />
-          <TopBar session={session} theme={theme} />
+          <TopBar session={session} theme={theme} search={search} />
           <OfflineBanner />
           {environmentNote ? (
             <div className="banner banner-info">

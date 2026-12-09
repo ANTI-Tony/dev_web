@@ -4,38 +4,44 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage, unwrap } from '@/lib/client/api';
+import { headerSearch } from '@/lib/header-search';
 import { userPath } from '@/lib/urls';
 import { Icon, type IconName } from './icons';
 import { useToast } from './providers';
 
-/** 全局搜索。在探索页上保留当前的过滤与排序，只替换搜索词。 */
-export function TopSearch() {
+/**
+ * 让页头的搜索框跟着地址走。站内跳转时布局不会重新渲染，所以搜索词和要保留的筛选条件
+ * 得在浏览器里同步：这个组件渲染在搜索表单里面，输出随表单提交的筛选条件，并在地址里的
+ * 搜索词变化时改写输入框。输入框本身由服务端渲染（见 top-bar.tsx）。
+ */
+export function SearchSync() {
   const pathname = usePathname();
   const params = useSearchParams();
-  const onExplore = pathname === '/explore';
-  const current = onExplore ? (params.get('q') ?? '') : '';
-  const kept = onExplore ? (['task', 'format', 'license', 'sort'] as const) : [];
+  const { q, kept } = headerSearch(pathname, params);
+  const anchor = useRef<HTMLInputElement>(null);
+  const shown = useRef<string | null>(null);
+  useEffect(() => {
+    const input = anchor.current?.form?.elements.namedItem('q');
+    if (!(input instanceof HTMLInputElement)) return;
+    if (shown.current === null) {
+      // 刚接管：服务端已经按地址填好了，而且用户可能已经在打字。只有它没填对、用户也没动过时才补上。
+      shown.current = q;
+      if (input.value === input.defaultValue && input.value !== q) input.value = q;
+      return;
+    }
+    if (shown.current === q) return;
+    // 地址里的搜索词变了（站内跳转、前进后退）：输入框跟着变。
+    shown.current = q;
+    input.value = q;
+  }, [q]);
   return (
-    <form action="/explore" method="get" role="search" className="topbar-search">
-      <Icon name="search" />
-      <input
-        // 网址里的搜索词变化时重置输入框。
-        key={current}
-        className="input"
-        type="search"
-        name="q"
-        defaultValue={current}
-        placeholder="搜索模型、发布者或用途"
-        aria-label="搜索仓库"
-        maxLength={200}
-        autoComplete="off"
-        enterKeyHint="search"
-      />
-      {kept.map((name) => {
-        const value = params.get(name);
-        return value ? <input key={name} type="hidden" name={name} value={value} /> : null;
-      })}
-    </form>
+    <>
+      {kept.map(({ name, value }) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
+      {/* 不提交任何东西，只用来找到所在的表单。 */}
+      <input ref={anchor} type="hidden" disabled />
+    </>
   );
 }
 

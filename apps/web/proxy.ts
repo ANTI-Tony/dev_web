@@ -1,9 +1,11 @@
 /**
  * 每个页面请求生成一次性随机数，并据此设置内容安全策略。
  * Next.js 从请求头里的策略读出随机数，自动加到它输出的脚本标签上。
+ * 另外把当前请求的地址转给页面（见 lib/header-search.ts）。
  */
 import { NextResponse, type NextRequest } from 'next/server';
 import { buildCsp, originOf, parseImageHosts } from './lib/csp';
+import { CURRENT_URL_HEADER } from './lib/header-search';
 
 export function proxy(request: NextRequest): NextResponse {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
@@ -23,6 +25,8 @@ export function proxy(request: NextRequest): NextResponse {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);
   requestHeaders.set('content-security-policy', csp);
+  // 页头的搜索框在服务端渲染时要按当前地址填好，而布局拿不到查询参数。
+  requestHeaders.set(CURRENT_URL_HEADER, `${request.nextUrl.pathname}${request.nextUrl.search}`);
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set('content-security-policy', csp);

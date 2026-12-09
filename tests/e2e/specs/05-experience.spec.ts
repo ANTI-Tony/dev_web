@@ -156,6 +156,69 @@ test.describe('界面体验', () => {
     }
   });
 
+  test('页头的搜索框：页面一出来就能用，打的字和焦点不会丢；地址里的搜索词从一开始就在框里', async ({ browser, request }) => {
+    // 服务端输出的页面里，搜索框已经带着地址里的搜索词和筛选条件（不是等脚本跑完才补上）。
+    const html = await (await request.get(`/explore?q=${keyword}&task=translation&sort=stars`)).text();
+    const form = /<form[^>]*class="topbar-search"[\s\S]*?<\/form>/.exec(html)?.[0] ?? '';
+    expect(form).toMatch(new RegExp(`<input[^>]*name="q"[^>]*value="${keyword}"`));
+    expect(form).toMatch(/<input[^>]*type="hidden"[^>]*name="task"[^>]*value="translation"/);
+    expect(form).toMatch(/<input[^>]*type="hidden"[^>]*name="sort"[^>]*value="stars"/);
+    // 不在探索页上时，搜索框是空的，也不带别的页面的参数。
+    const elsewhere = /<form[^>]*class="topbar-search"[\s\S]*?<\/form>/.exec(await (await request.get(`/licenses?q=${keyword}&task=chat`)).text())?.[0] ?? '';
+    expect(elsewhere).toContain('name="q"');
+    expect(elsewhere).not.toContain(keyword);
+    expect(elsewhere).not.toContain('name="task"');
+
+    // 页面刚出来就开始打字，不等加载完。流式渲染会在几百毫秒后把占位的内容换成正式的：
+    // 输入框不能在被换掉的那一块里，否则换的那一刻焦点和已经打的字都会丢。
+    // 每个页面都用全新的浏览器环境打开：第一次访问（脚本还没有缓存）时这段时间最长。
+    for (const path of ['/explore', '/licenses', '/terms', '/explore?sort=stars']) {
+      const fresh = await openSession(browser, null);
+      try {
+        const box = fresh.page.getByRole('searchbox', { name: '搜索仓库' });
+        await fresh.page.goto(path, { waitUntil: 'commit' });
+        await box.click();
+        await fresh.page.keyboard.type('poc');
+        await fresh.page.waitForTimeout(700);
+        await expect(box, `${path}：焦点还在搜索框里`).toBeFocused();
+        await expect(box, `${path}：已经打的字还在`).toHaveValue('poc');
+        await fresh.page.keyboard.type('ket');
+        await expect(box).toHaveValue('pocket');
+        if (path.includes('sort=stars')) {
+          // 带着排序条件的页面：提交之后条件还在。
+          await fresh.page.keyboard.press('Enter');
+          await expect(fresh.page).toHaveURL(/\/explore\?q=pocket&sort=stars$/);
+        }
+      } finally {
+        await fresh.context.close();
+      }
+    }
+
+    const anon = await openSession(browser, null);
+    try {
+      const page = anon.page;
+      const box = page.getByRole('searchbox', { name: '搜索仓库' });
+
+      // 站内跳转时页头不会重新渲染，搜索框要自己跟着地址变：离开搜索结果就清空，退回来又填上。
+      await page.goto(`/explore?q=${keyword}`);
+      await expect(box).toHaveValue(keyword);
+      await page.getByRole('link', { name: 'Damox 首页' }).click();
+      await expect(page).toHaveURL(/\/explore$/);
+      await expect(box).toHaveValue('');
+      await page.goBack();
+      await expect(page).toHaveURL(new RegExp(`[?&]q=${keyword}`));
+      await expect(box).toHaveValue(keyword);
+      // 在带着筛选条件的结果页上搜别的词：筛选条件跟着走，搜索框里是新的词。
+      await page.goto(`/explore?q=${keyword}&task=translation`);
+      await box.fill('another');
+      await box.press('Enter');
+      await expect(page).toHaveURL(/\/explore\?q=another&task=translation$/);
+      await expect(box).toHaveValue('another');
+    } finally {
+      await anon.context.close();
+    }
+  });
+
   test('搜索分页保留筛选条件，翻页不重不漏', async ({ browser }) => {
     test.setTimeout(300_000);
     // 再发 PAGE_SIZE 个仓库：加上 beforeAll 里的那个，共 PAGE_SIZE + 1 个命中同一组条件。

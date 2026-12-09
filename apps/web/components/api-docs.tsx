@@ -298,6 +298,19 @@ export function TagIndex({ tag }: { tag: DocTag }) {
   );
 }
 
+/**
+ * 用到某个数据结构的接口，一个挨一个排开。链接之间放一个真正的空格：相邻的两个链接之间如果什么都没有，
+ * 能不能在那里换行各个浏览器说法不一（Safari 不换，整行会撑出页面），有空格就都能换。
+ */
+function UsageLinks({ usages }: { usages: DocSchema['usedBy'] }) {
+  return usages.flatMap((usage) => [
+    <a key={usage.operationId} href={`#${operationAnchor(usage.operationId)}`}>
+      <code>{usage.label}</code>
+    </a>,
+    ' ',
+  ]);
+}
+
 export function SchemaBlock({ schema }: { schema: DocSchema }) {
   const anchor = schemaAnchor(schema.name);
   const requests = schema.usedBy.filter((usage) => usage.role === 'request');
@@ -323,21 +336,13 @@ export function SchemaBlock({ schema }: { schema: DocSchema }) {
           {requests.length > 0 ? (
             <span>
               作为请求体：
-              {requests.map((usage) => (
-                <a key={usage.operationId} href={`#${operationAnchor(usage.operationId)}`}>
-                  <code>{usage.label}</code>
-                </a>
-              ))}
+              <UsageLinks usages={requests} />
             </span>
           ) : null}
           {responses.length > 0 ? (
             <span>
               作为响应体：
-              {responses.map((usage) => (
-                <a key={usage.operationId} href={`#${operationAnchor(usage.operationId)}`}>
-                  <code>{usage.label}</code>
-                </a>
-              ))}
+              <UsageLinks usages={responses} />
             </span>
           ) : null}
         </p>

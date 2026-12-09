@@ -278,6 +278,18 @@ test.describe('平台', () => {
       expect(anchors.dangling).toEqual([]);
       expect(anchors.duplicated).toEqual([]);
 
+      // 数据结构下面「作为请求体 / 作为响应体」那一行里并排的接口链接：两个链接之间要有真正的空格，每个链接是一整块。
+      // 相邻的两个链接之间如果什么都没有，Safari 不会在那里换行（Chromium 会），这一行就会把整个页面撑宽。
+      // 自动化测试只跑 Chromium，量不出 Safari 里的宽度，所以在这里核对结构。
+      const usage = await page.locator('.doc-usage a').evaluateAll((links) => ({
+        count: links.length,
+        glued: links.filter((link) => !(link.nextSibling?.nodeType === Node.TEXT_NODE && /^\s/.test(link.nextSibling.textContent ?? ''))).length,
+        loose: links.filter((link) => getComputedStyle(link).display !== 'inline-block' || getComputedStyle(link).whiteSpace === 'nowrap').length,
+      }));
+      expect(usage.count).toBeGreaterThan(30);
+      expect(usage.glued, '有链接后面没有空格').toBe(0);
+      expect(usage.loose, '有链接不是整块排版，或者不许换行').toBe(0);
+
       // 目录：点一下就到对应的位置，而且标题没有被吸顶的顶栏挡住。
       const visibleBelowHeader = async (selector: string) => {
         await expect(page.locator(selector)).toBeInViewport();

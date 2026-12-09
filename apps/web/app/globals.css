@@ -2233,9 +2233,13 @@ a.endpoint-route:hover .endpoint-path {
   margin: 8px 0 0;
 }
 
+/* 每个链接是一整块：这一行放得下就留在这一行，放不下就整个换到下一行；比一整行还宽（很窄的屏幕上的长路径）时
+   才在中间断开。不用 white-space: nowrap：那样在 Safari 里相邻的链接之间不换行，会把页面撑宽。 */
 .doc-usage a {
+  display: inline-block;
+  max-width: 100%;
   margin-right: 10px;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 860px) {

@@ -2,6 +2,7 @@
  * 本站自绘的图标：16×16 网格，线条图标，颜色跟随文字。
  */
 import type { ReactNode } from 'react';
+import { BRAND_MARK_PATH, BRAND_MARK_VIEWBOX } from '@/lib/brand';
 
 const PATHS = {
   search: <path d="M7 12.5a5.5 5.5 0 1 1 0-11 5.5 5.5 0 0 1 0 11Zm4-1.5 3.5 3.5" />,
@@ -80,14 +81,11 @@ export function Icon({
   );
 }
 
-/** 站标：一柄悬着的剑，取自名字的由来。 */
-export function BrandMark({ size = 22 }: { size?: number }) {
+/** 站标：三片刃环抱一柄剑（剑是留空的）。颜色跟随文字，所以深色模式下会反过来。路径在 lib/brand.ts。 */
+export function BrandMark({ size = 26 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
-      <path d="M12 1.5v3" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeDasharray="1 1.6" />
-      <path d="M8.5 6h7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M12 4.5v2" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
-      <path d="M10.4 7h3.2v10.5L12 22l-1.6-4.5V7Z" fill="currentColor" />
+    <svg width={size} height={size} viewBox={BRAND_MARK_VIEWBOX} fill="currentColor" aria-hidden="true" focusable="false" data-testid="brand-mark">
+      <path d={BRAND_MARK_PATH} />
     </svg>
   );
 }

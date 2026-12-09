@@ -64,6 +64,23 @@ test.describe('平台', () => {
     expect(favicon.status()).toBe(200);
     expect(favicon.headers()['content-type']).toMatch(/^image\//);
     expect((await favicon.body()).subarray(0, 4)).toEqual(Buffer.from([0, 0, 1, 0]));
+
+    // 站标的另外两种图标也取得到，页面里三种都声明了。
+    const icon = await request.get('/icon.svg');
+    expect(icon.status()).toBe(200);
+    expect(icon.headers()['content-type']).toMatch(/^image\/svg\+xml/);
+    expect(await icon.text()).toMatch(/^<svg [^>]*viewBox="0 0 640 640">\s*<rect [^>]*fill="#fff"\/>\s*<path /);
+    const apple = await request.get('/apple-icon.png');
+    expect(apple.status()).toBe(200);
+    expect(apple.headers()['content-type']).toBe('image/png');
+    const head = await (await request.get('/explore')).text();
+    expect(head).toMatch(/<link rel="icon" href="\/favicon\.ico[^"]*"/);
+    expect(head).toMatch(/<link rel="icon" href="\/icon\.svg[^"]*"/);
+    expect(head).toMatch(/<link rel="apple-touch-icon" href="\/apple-icon\.png[^"]*"/);
+    // 页头的站标就是图标里的那个图形（同一条路径）。
+    const drawn = /<path [^>]*d="([^"]+)"/.exec(await icon.text())?.[1];
+    expect(drawn?.length).toBeGreaterThan(1000);
+    expect(head).toContain(`d="${drawn}"`);
   });
 
   test('安全响应头：页面与接口都带上，脚本只允许带一次性标记的', async ({ request }) => {

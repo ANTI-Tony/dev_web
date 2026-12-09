@@ -39,7 +39,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
     <div className="container container-narrow">
       <div className="auth-card stack stack-lg">
         <header className="stack stack-sm auth-head">
-          <BrandMark size={40} />
+          <BrandMark size={48} />
           <h1>登录 Damox</h1>
           <p className="muted">登录后可以收藏模型、创建仓库和发布版本。浏览和下载不需要登录。</p>
         </header>

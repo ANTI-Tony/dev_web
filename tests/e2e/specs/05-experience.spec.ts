@@ -53,13 +53,16 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-async function colors(page: Page): Promise<{ background: string; text: string; meta: string }> {
+async function colors(page: Page): Promise<{ background: string; text: string; meta: string; mark: string; header: string }> {
   return page.evaluate(() => {
     const meta = document.querySelector('.meta');
     return {
       background: getComputedStyle(document.body).backgroundColor,
       text: getComputedStyle(document.body).color,
       meta: meta ? getComputedStyle(meta).color : getComputedStyle(document.body).color,
+      // 页头的站标是填色的图形，底下是页头的背景。
+      mark: getComputedStyle(document.querySelector('[data-testid="brand-mark"] path')!).fill,
+      header: getComputedStyle(document.querySelector('.topbar')!).backgroundColor,
     };
   });
 }
@@ -365,6 +368,9 @@ test.describe('界面体验', () => {
       expect(luminance(light.background)).toBeGreaterThan(0.8);
       expect(contrast(light.text, light.background)).toBeGreaterThanOrEqual(7);
       expect(contrast(light.meta, light.background)).toBeGreaterThanOrEqual(4.5);
+      // 站标跟随文字颜色：浅色模式下是深色的图形。
+      expect(light.mark).toBe(light.text);
+      expect(contrast(light.mark, light.header)).toBeGreaterThanOrEqual(7);
 
       await page.getByRole('button', { name: /^主题：浅色/ }).click();
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -372,6 +378,10 @@ test.describe('界面体验', () => {
       expect(luminance(dark.background)).toBeLessThan(0.05);
       expect(contrast(dark.text, dark.background)).toBeGreaterThanOrEqual(7);
       expect(contrast(dark.meta, dark.background)).toBeGreaterThanOrEqual(4.5);
+      // 深色模式下站标反过来，变成浅色的图形，不会黑在黑底上看不见。
+      expect(dark.mark).toBe(dark.text);
+      expect(dark.mark).not.toBe(light.mark);
+      expect(contrast(dark.mark, dark.header)).toBeGreaterThanOrEqual(7);
 
       // 刷新、换页面之后还是深色：服务端直接按记住的选择渲染，不会先闪一下浅色。
       const response = await page.reload();

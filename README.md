@@ -77,7 +77,7 @@ docker compose -f infra/local/docker-compose.yml down -v    # 停止并清空数
 | `npm run check` | 依次执行契约检查、类型检查、全部测试、生产构建 | 是 |
 | `npm run test:e2e` | 浏览器端到端测试：清空 `damox_e2e` 库和 `damox-e2e` 桶，构建并以生产模式启动网页，再跑全部用例 | 是 |
 | `npm run db:migrate` / `db:rollback` / `db:status` | 对 `DATABASE_URL` 指向的数据库执行、回滚、查看迁移 | 数据库 |
-| `npx tsx scripts/make-favicon.ts` | 站点图标 `apps/web/app/icon.svg` 改了之后，重新生成 `favicon.ico` | 否（要用本机的 Chrome） |
+| `npx tsx scripts/make-icons.ts` | 站标的路径（`apps/web/lib/brand.ts`）改了之后，重新生成站点图标 `icon.svg`、`favicon.ico`、`apple-icon.png` | 否（要用本机的 Chrome） |
 
 改了 `packages/contracts` 里的路由或数据结构之后，要执行 `npm run contracts:generate` 并把生成的文件一起提交；持续集成会检查这一点。
 

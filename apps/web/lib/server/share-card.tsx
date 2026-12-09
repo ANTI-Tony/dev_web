@@ -6,6 +6,7 @@
  * 含有其他文字的内容（例如中文的一句话用途）不画到卡片上，由页面的文字描述承担。
  */
 import { ImageResponse } from 'next/og';
+import { BRAND_MARK_PATH, BRAND_MARK_VIEWBOX } from '@/lib/brand';
 
 export const SHARE_CARD_SIZE = { width: 1200, height: 630 };
 
@@ -24,10 +25,8 @@ export function asciiOnly(text: string | null | undefined, maxLength = 80): stri
 
 function Mark({ size }: { size: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      <path d="M8.5 6h7" stroke={INK} strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M12 4.5v2" stroke={INK} strokeWidth="2.4" strokeLinecap="round" />
-      <path d="M10.4 7h3.2v10.5L12 22l-1.6-4.5V7Z" fill={INK} />
+    <svg width={size} height={size} viewBox={BRAND_MARK_VIEWBOX}>
+      <path d={BRAND_MARK_PATH} fill={INK} />
     </svg>
   );
 }
@@ -63,8 +62,8 @@ export function shareCard(input: ShareCardInput): ImageResponse {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', fontSize: 36, color: INK }}>
-          <Mark size={44} />
-          <div style={{ display: 'flex', marginLeft: 12 }}>Damox</div>
+          <Mark size={52} />
+          <div style={{ display: 'flex', marginLeft: 14 }}>Damox</div>
         </div>
 
         {input.owner && input.name ? (

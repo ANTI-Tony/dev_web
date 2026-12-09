@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { Icon } from '@/components/icons';
 import { NavigationProgress } from '@/components/navigation-progress';
 import { AppProviders, OfflineBanner } from '@/components/providers';
 import { TopBar } from '@/components/top-bar';
@@ -108,9 +107,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
                 <Link href="/privacy">隐私说明</Link>
                 <Link href="/licenses">许可证说明</Link>
                 <Link href="/report">举报内容</Link>
-                <a href="/api/v1/openapi.json">
-                  API 文档 <Icon name="external" size={12} />
-                </a>
+                <Link href="/docs/api">API 文档</Link>
               </nav>
             </div>
           </footer>

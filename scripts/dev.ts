@@ -30,7 +30,7 @@ async function main(): Promise<void> {
     void local.close().finally(() => process.exit(code ?? 0));
   });
   await waitForHealthy(local.baseUrl);
-  process.stdout.write(`\n  网页        ${local.baseUrl}\n  接口文档    ${local.baseUrl}/api/v1/openapi.json\n  测试登录    点「本地测试账号」，账号标识随便填；admin 是管理员\n\n`);
+  process.stdout.write(`\n  网页        ${local.baseUrl}\n  接口文档    ${local.baseUrl}/docs/api\n  测试登录    点「本地测试账号」，账号标识随便填；admin 是管理员\n\n`);
 }
 
 main().catch((error: unknown) => {

@@ -114,7 +114,10 @@ export function collectPageErrors(page: Page): string[] {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
+    if (message.type() !== 'error') return;
+    // 「资源加载失败」的报错本身不带地址，补上才看得出是哪个请求。
+    const url = message.location().url;
+    errors.push(url && !message.text().includes(url) ? `${message.text()}（${url}）` : message.text());
   });
   return errors;
 }

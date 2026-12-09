@@ -1824,3 +1824,501 @@ details:not([open]) > summary.box-header {
     border: 0;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * 接口文档（/docs/api）
+ * ------------------------------------------------------------------------- */
+
+.docs {
+  grid-template-columns: 208px minmax(0, 1fr);
+}
+
+/* 顶栏是吸顶的：跳到页内锚点时让出它的高度。 */
+.docs-main [id] {
+  scroll-margin-top: 72px;
+}
+
+.docs-nav {
+  font-size: 0.875rem;
+}
+
+/* 目录跟着页面走：吸在顶栏下面，自己太长时单独滚动。 */
+.docs-side {
+  position: sticky;
+  top: 72px;
+  max-height: calc(100vh - 88px);
+  max-height: calc(100dvh - 88px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.docs-nav ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.docs-nav > ol > li + li {
+  margin-top: 12px;
+}
+
+.docs-nav a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  color: var(--fg-muted);
+}
+
+.docs-nav a:hover {
+  background: var(--bg-inset);
+  color: var(--fg);
+  text-decoration: none;
+}
+
+.docs-nav a.docs-nav-top {
+  color: var(--fg);
+  font-weight: 600;
+}
+
+.docs-nav ol ol a {
+  padding-left: 20px;
+}
+
+.docs-nav-mobile {
+  margin-bottom: 8px;
+}
+
+.docs-main > section + section {
+  margin-top: 40px;
+}
+
+.docs-main h3 {
+  margin: 28px 0 8px;
+  font-size: 1.0625rem;
+}
+
+.docs-main .section-title + h3 {
+  margin-top: 0;
+}
+
+.docs-main p,
+.docs-main .bullets,
+.docs-main .code-sample,
+.docs-main .table-wrap,
+.docs-main .doc-legend {
+  margin: 0 0 12px;
+}
+
+.docs-main :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+
+.docs-main p > code,
+.docs-main li > code,
+.docs-main dd > code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-inset);
+}
+
+.doc-legend {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: baseline;
+}
+
+.doc-legend dd {
+  margin: 0;
+}
+
+.code-sample {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.code-sample .code-block {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-height: 420px;
+}
+
+.code-sample .btn {
+  flex: none;
+}
+
+.doc-tag + .doc-tag {
+  margin-top: 40px;
+}
+
+.doc-tag > h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 1.125rem;
+}
+
+.doc-tag > h3 .meta {
+  font-weight: 400;
+}
+
+.endpoint,
+.schema {
+  margin-top: 16px;
+}
+
+/* 从目录或别处跳过来时，标出落在了哪一个上。 */
+.endpoint:target {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.schema:target > h3 {
+  box-shadow: inset 3px 0 0 var(--accent);
+  padding-left: 8px;
+}
+
+.endpoint-head {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.endpoint-route {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.endpoint-path {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+a.endpoint-route:hover {
+  text-decoration: none;
+}
+
+a.endpoint-route:hover .endpoint-path {
+  text-decoration: underline;
+}
+
+.docs-main h4.endpoint-title {
+  font-size: 1rem;
+}
+
+.endpoint-title a,
+.schema > h3 a {
+  color: inherit;
+}
+
+.docs-main .endpoint-description {
+  margin: 4px 0 0;
+  color: var(--fg-muted);
+}
+
+.endpoint-part h5 {
+  margin: 0 0 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--fg-muted);
+}
+
+.endpoint-part > :last-child,
+.endpoint .box-body > :last-child {
+  margin-bottom: 0;
+}
+
+.method {
+  display: inline-block;
+  flex: none;
+  min-width: 58px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.method-get {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.method-post {
+  color: var(--ok);
+  border-color: var(--ok);
+  background: var(--ok-bg);
+}
+
+.method-put,
+.method-patch {
+  color: var(--warn);
+  border-color: var(--warn);
+  background: var(--warn-bg);
+}
+
+.method-delete {
+  color: var(--danger);
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.doc-table th,
+.doc-table td {
+  vertical-align: top;
+}
+
+.doc-table tbody th {
+  width: 30%;
+  min-width: 168px;
+}
+
+/* 内层的字段按层级缩进。层级写在属性里：内容安全策略不允许内联样式。 */
+.doc-table tbody th[data-depth='1'] {
+  padding-left: 28px;
+}
+
+.doc-table tbody th[data-depth='2'] {
+  padding-left: 44px;
+}
+
+.doc-table tbody th[data-depth='3'] {
+  padding-left: 60px;
+}
+
+.doc-table tbody th[data-depth='4'] {
+  padding-left: 76px;
+}
+
+.doc-table td:nth-child(2) {
+  width: 22%;
+  min-width: 132px;
+}
+
+.doc-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.doc-name-prefix {
+  font-weight: 400;
+  color: var(--fg-subtle);
+}
+
+.doc-flag {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+
+.doc-flag-required {
+  color: var(--danger);
+}
+
+.doc-type {
+  color: var(--fg-muted);
+  overflow-wrap: anywhere;
+}
+
+.doc-notes {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  font-size: 0.8125rem;
+  color: var(--fg-muted);
+}
+
+.doc-notes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.doc-notes .chip {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.doc-table.doc-index tbody th {
+  width: 46%;
+  min-width: 260px;
+}
+
+.doc-table.doc-index td:nth-child(2) {
+  width: auto;
+  min-width: 0;
+}
+
+.doc-responses {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 0.875rem;
+}
+
+.doc-responses li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.doc-responses li + li {
+  margin-top: 6px;
+}
+
+.doc-error-codes {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: none;
+  max-width: 50%;
+}
+
+.chip-ok {
+  color: var(--ok);
+  background: var(--ok-bg);
+}
+
+.doc-steps {
+  list-style: decimal;
+}
+
+.doc-schema-index {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  columns: 3 200px;
+  column-gap: 24px;
+  font-size: 0.875rem;
+}
+
+.doc-schema-index li {
+  padding: 2px 0;
+  break-inside: avoid;
+}
+
+.schema {
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.docs-main .schema > h3 {
+  margin: 0 0 6px;
+  font-size: 1rem;
+}
+
+.docs-main .doc-usage {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 8px 0 0;
+}
+
+.doc-usage a {
+  margin-right: 10px;
+  white-space: nowrap;
+}
+
+@media (max-width: 860px) {
+  .docs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .docs-main [id] {
+    scroll-margin-top: 112px;
+  }
+
+  .docs-side {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* 窄屏放不下三栏：每一行叠成一块，名字和类型在上，说明在下。 */
+  .doc-table,
+  .doc-table tbody,
+  .doc-table tr,
+  .doc-table tbody th,
+  .doc-table td {
+    display: block;
+  }
+
+  .doc-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .doc-table tbody tr {
+    padding: 10px 12px;
+    border-top: 1px solid var(--border);
+  }
+
+  .doc-table tbody tr:first-child {
+    border-top: 0;
+  }
+
+  .doc-table tbody th,
+  .doc-table tbody th[data-depth],
+  .doc-table td,
+  .doc-table td:nth-child(2),
+  .doc-table.doc-index tbody th {
+    width: auto;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .doc-table td {
+    margin-top: 4px;
+  }
+
+  .doc-index td.nowrap {
+    margin-top: 6px;
+  }
+
+  .doc-error-codes {
+    max-width: 40%;
+  }
+
+  .doc-schema-index {
+    columns: 2 140px;
+  }
+}
+
+@media print {
+  .docs-side,
+  .code-sample .btn {
+    display: none;
+  }
+
+  .docs {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .code-sample .code-block {
+    max-height: none;
+  }
+}

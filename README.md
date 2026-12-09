@@ -77,6 +77,7 @@ docker compose -f infra/local/docker-compose.yml down -v    # 停止并清空数
 | `npm run check` | 依次执行契约检查、类型检查、全部测试、生产构建 | 是 |
 | `npm run test:e2e` | 浏览器端到端测试：清空 `damox_e2e` 库和 `damox-e2e` 桶，构建并以生产模式启动网页，再跑全部用例 | 是 |
 | `npm run db:migrate` / `db:rollback` / `db:status` | 对 `DATABASE_URL` 指向的数据库执行、回滚、查看迁移 | 数据库 |
+| `npx tsx scripts/make-favicon.ts` | 站点图标 `apps/web/app/icon.svg` 改了之后，重新生成 `favicon.ico` | 否（要用本机的 Chrome） |
 
 改了 `packages/contracts` 里的路由或数据结构之后，要执行 `npm run contracts:generate` 并把生成的文件一起提交；持续集成会检查这一点。
 
@@ -116,7 +117,8 @@ npm run -w @damox/jobs cli -- backup status    # 对象备份，另有：backup 
 | [docs/runbook-recovery.md](docs/runbook-recovery.md) | 恢复手册：数据库恢复、对象备份与取回、对象核对、任务重放、密钥轮换、处置类事故 |
 | [infra/r2/README.md](infra/r2/README.md) | R2 桶、令牌、跨域与生命周期的配置和验证 |
 | [.env.example](.env.example) | 环境变量清单 |
-| `packages/contracts/openapi/v1.json` | 接口文档（OpenAPI 3.1），运行时在 `/api/v1/openapi.json` 提供同一份 |
+| 站点上的 `/docs/api` | 给人读的接口文档：基础地址、身份与权限、错误、分页、限流、可以直接运行的命令，以及每个接口和数据结构的字段说明。页面由下面那份 OpenAPI 文档排版而成（`apps/web/lib/api-docs.ts`），页脚的「API 文档」指向它 |
+| `packages/contracts/openapi/v1.json` | 机器可读的接口文档（OpenAPI 3.1），运行时在 `/api/v1/openapi.json` 提供同一份。每个字段、参数和数据结构的说明写在 `packages/contracts/src/schemas.ts` 的 `.describe()` 里，改完执行 `npm run contracts:generate` |
 
 ## 持续集成
 

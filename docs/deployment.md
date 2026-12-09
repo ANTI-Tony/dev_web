@@ -393,7 +393,8 @@ BASE=https://<站点地址>
 curl -s "$BASE/healthz"
 curl -s "$BASE/api/v1/readyz"
 curl -s "$BASE/api/v1/meta"
-curl -s -o /dev/null -w '%{http_code}\n' "$BASE/api/v1/openapi.json"
+curl -s -o /dev/null -w '%{http_code} %{content_type}\n' "$BASE/api/v1/openapi.json"
+curl -s -o /dev/null -w '%{http_code}\n' "$BASE/docs/api"
 curl -s "$BASE/robots.txt"
 curl -s -o /dev/null -w '%{http_code}\n' "$BASE/api/internal/cron"
 curl -s -H "Authorization: Bearer <CRON_SECRET 的值>" "$BASE/api/internal/cron"
@@ -404,7 +405,8 @@ curl -s -H "Authorization: Bearer <CRON_SECRET 的值>" "$BASE/api/internal/cron
 | `/healthz` | `{"status":"ok","storage":"configured","database":"ok"}` | `storage`、`database` 为 `not_configured`，状态码仍是 200。`database` 为 `error` 且状态码 503 表示配了数据库但连不上 |
 | `/api/v1/readyz` | 200，`{"status":"ready","checks":{"database":"ok","storage":"ok"}}` | 503，`not_ready`。注意 `storage` 只表示变量配了，不代表令牌有效 |
 | `/api/v1/meta` | `environment` 是 `production`；`features.storageConfigured` 为 `true`；`features.authProviders` 里有 `github`；`features.registrationOpen` 与预期一致 | `authProviders` 为空数组，`storageConfigured` 为 `false` |
-| `/api/v1/openapi.json` | 200 | 200 |
+| `/api/v1/openapi.json` | `200 application/json; charset=utf-8` | 同左 |
+| `/docs/api` | 200。页面上写的基础地址应当是站点自己的地址加 `/api/v1`（取自 `PUBLIC_BASE_URL`） | 同左 |
 | `/robots.txt` | 上线前是 `Disallow: /` | 同左 |
 | 定时入口，不带凭证 | 401 | 没有设置 `CRON_SECRET` 时是 503 |
 | 定时入口，带凭证 | 200，`{"ok":true,"result":{…}}`，`result.paused` 为 `false` | 没有数据库时 `result` 为 `null` |

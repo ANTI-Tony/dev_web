@@ -328,6 +328,8 @@ test('文档里的命令可以直接粘贴到终端：没有注释、没有 exit
     // 交互式的 zsh 默认不把 # 当注释：带注释的赋值不会生效。
     assert.ok(!snippet.includes('#'), `${name} 里不能有 #`);
     assert.ok(!/\bexit\b/.test(snippet), `${name} 里不能有 exit：粘贴到终端里会把终端关掉`);
+    // 交互式的 bash 和 zsh 里，感叹号会触发历史展开，放在双引号里也一样。
+    assert.ok(!snippet.includes('!'), `${name} 里不能有感叹号`);
     const assigned = [
       ...[...snippet.matchAll(/^\s*([A-Za-z_][A-Za-z0-9_]*)=/gm)].map((match) => match[1]!),
       ...[...snippet.matchAll(/\bread -r ([a-z_ ]+);/g)].flatMap((match) => match[1]!.trim().split(/\s+/)),
@@ -364,17 +366,18 @@ const missingTools = ['curl', 'jq', 'shasum'].filter((tool) => !hasTool(tool)).j
 function runShell(shell: (typeof SHELLS)[number], script: string, cwd: string): Promise<{ status: number | null; stdout: string; output: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(shell.command, shell.paste ? shell.args : [...shell.args, script], { cwd, env: { ...process.env, LC_ALL: 'C' } });
-    let stdout = '';
-    let output = '';
+    // 收齐了再解码：输出里有中文，按块解码会在块的边界上把一个字拆坏。
+    const stdout: Buffer[] = [];
+    const output: Buffer[] = [];
     child.stdout.on('data', (chunk: Buffer) => {
-      stdout += chunk.toString('utf8');
-      output += chunk.toString('utf8');
+      stdout.push(chunk);
+      output.push(chunk);
     });
     child.stderr.on('data', (chunk: Buffer) => {
-      output += chunk.toString('utf8');
+      output.push(chunk);
     });
     child.on('error', reject);
-    child.on('close', (status) => resolve({ status, stdout, output }));
+    child.on('close', (status) => resolve({ status, stdout: Buffer.concat(stdout).toString('utf8'), output: Buffer.concat(output).toString('utf8') }));
     child.stdin.end(shell.paste ? `${script}\n` : '');
   });
 }
@@ -399,6 +402,10 @@ const FAKE_FILES: FakeFile[] = [
     content: 'tensor-bytes',
   },
 ];
+
+/** 一个还没有发布过任何版本的仓库：详情读得到，但没有最新版本。 */
+const UNRELEASED_REPO = 'still-a-draft';
+const UNRELEASED_REPO_DETAIL: typeof EXAMPLE_REPO_DETAIL = { ...EXAMPLE_REPO_DETAIL, slug: UNRELEASED_REPO, latestVersion: null, latestReleaseId: null };
 
 /** 和真实接口形状一致的假服务：读仓库、读清单、跳转下载（支持断点续传）、下载授权。 */
 async function startFakeApi() {
@@ -427,6 +434,7 @@ async function startFakeApi() {
       return url.search === '?q=chat&limit=5' ? send(200, EXAMPLE_REPO_PAGE) : send(400, EXAMPLE_VALIDATION_ERROR);
     }
     if (url.pathname === `/api/v1/repos/${EXAMPLE.owner}/${EXAMPLE.repo}`) return send(200, EXAMPLE_REPO_DETAIL);
+    if (url.pathname === `/api/v1/repos/${EXAMPLE.owner}/${UNRELEASED_REPO}`) return send(200, UNRELEASED_REPO_DETAIL);
     if (url.pathname === `/api/v1/releases/${EXAMPLE.releaseId}/manifest`) return send(200, manifest);
     const entry = /^\/api\/v1\/releases\/([^/]+)\/files\/([^/]+)\/(content|download)$/.exec(url.pathname);
     const file = entry && entry[1] === EXAMPLE.releaseId ? FAKE_FILES.find((item) => item.id === entry[2]) : undefined;
@@ -480,6 +488,7 @@ test('测试用的假服务和真实接口对得上', async () => {
   const api = await startFakeApi();
   try {
     assert.deepEqual(S.Manifest.parse(api.manifest), api.manifest);
+    assert.deepEqual(S.RepoDetail.parse(UNRELEASED_REPO_DETAIL), UNRELEASED_REPO_DETAIL);
     // 这些文件名都是服务端会接受的：脚本必须能原样处理。
     for (const file of FAKE_FILES) {
       const normalized = normalizeFilePath(file.path);
@@ -592,6 +601,32 @@ for (const shell of SHELLS) {
       assert.equal(readFileSync(join(work, 'tokenizer/config.json'), 'utf8'), '{"a":1}');
     } finally {
       rmSync(work, { recursive: true, force: true });
+      await api.close();
+    }
+  });
+
+  test(`下载整个版本的脚本：读不到已发布的版本时说明原因，什么也不下载（${shell.label}）`, { skip: missingTools ? `缺少 ${missingTools}` : false }, async () => {
+    const api = await startFakeApi();
+    try {
+      // 两种情形：名字写错（仓库不存在，接口返回 404）；仓库存在但还没有发布过版本（latestReleaseId 是 null）。
+      for (const repo of ['no-such-repo', UNRELEASED_REPO]) {
+        const work = mkdtempSync(join(tmpdir(), 'damox-docs-missing-'));
+        try {
+          api.hits.length = 0;
+          const script = downloadLatestScript(api.base).replace(/^REPO=.*$/m, `REPO=${repo}`);
+          assert.ok(script.includes(`\nREPO=${repo}\n`));
+          const result = await runShell(shell, script, work);
+          assert.notEqual(result.status, 0, result.output);
+          assert.ok(result.output.includes(`没有读到 ${EXAMPLE.owner}/${repo} 的已发布版本`), result.output);
+          // 只读了一次仓库：没有拿着空的版本 ID 再去请求清单或者文件。
+          assert.deepEqual(api.hits, [`/api/v1/repos/${EXAMPLE.owner}/${repo}`], result.output);
+          assert.ok(!/parse error|null/.test(result.output), result.output);
+          assert.deepEqual(readdirSync(work), []);
+        } finally {
+          rmSync(work, { recursive: true, force: true });
+        }
+      }
+    } finally {
       await api.close();
     }
   });

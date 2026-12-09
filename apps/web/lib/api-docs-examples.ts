@@ -153,6 +153,9 @@ export function quickstartCommands(apiBaseUrl: string) {
  *   还会报「command not found: #」。每一行在做什么，写在页面上脚本下面的说明里。
  * - 不用 exit。粘贴到 zsh 里时管道的最后一段在当前 shell 里运行，exit 会把终端关掉。
  * - 最后一条命令核对全部文件，所以整段脚本的退出状态就是核对的结果。
+ * - 读不到版本（名字写错、仓库不存在、还没有发布过、网络不通）时说一句原因，并且不拿着空的版本 ID
+ *   继续请求：那样的地址里有两个连着的斜杠，线上会先跳转一次，返回的不是 JSON，jq 报出来的错
+ *   让人看不出问题在哪。清单是空的，后面的循环什么也不做，最后的核对以非零状态结束。
  *
  * 文件路径来自发布者。服务端只接受规范的相对路径（没有 ..、反斜杠和控制字符），这里仍然
  * 始终把它放在引号里并加上 ./，避免以连字符开头的名字被当成命令行选项。
@@ -163,8 +166,9 @@ export function downloadLatestScript(apiBaseUrl: string): string {
     `OWNER=${EXAMPLE.owner}`,
     `REPO=${EXAMPLE.repo}`,
     '',
-    'RELEASE=$(curl -fsS "$BASE/repos/$OWNER/$REPO" | jq -r .latestReleaseId)',
-    'MANIFEST=$(curl -fsS "$BASE/releases/$RELEASE/manifest")',
+    'RELEASE=$(curl -fsS "$BASE/repos/$OWNER/$REPO" | jq -r \'.latestReleaseId // empty\')',
+    'MANIFEST=$([ -n "$RELEASE" ] && curl -fsS "$BASE/releases/$RELEASE/manifest")',
+    '[ -n "$MANIFEST" ] || printf \'没有读到 %s/%s 的已发布版本\\n\' "$OWNER" "$REPO" >&2',
     '',
     'printf \'%s\\n\' "$MANIFEST" | jq -r \'.files[] | [.id, .sha256, .path] | @tsv\' |',
     '  while IFS="$(printf \'\\t\')" read -r id sha name; do',

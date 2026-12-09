@@ -373,6 +373,19 @@ test.describe('平台', () => {
       expect(recovered.stdout).toContain('./configs/config.json: OK');
       expect(await sha256OfFile(join(dir, 'configs/config.json'))).toBe(config.sha256);
 
+      // 名字写错（仓库不存在）：说明原因，什么也不下载，以非零状态结束；不会出现让人看不懂的 jq 报错。
+      const emptyDir = scratchDir();
+      const missingRepo = unique('no-such-repo').toLowerCase();
+      const missing = await run('sh', ['-c', shown.replace(/^OWNER=.*$/m, `OWNER=${owner.handle}`).replace(/^REPO=.*$/m, `REPO=${missingRepo}`)], { cwd: emptyDir, timeout: 60_000 }).then(
+        () => null,
+        (error: { code?: number; stdout?: string; stderr?: string }) => error,
+      );
+      expect(missing, '读不到版本时应当以非零状态结束').not.toBeNull();
+      expect(missing!.stderr).toContain(`没有读到 ${owner.handle}/${missingRepo} 的已发布版本`);
+      expect(missing!.stderr).toContain('404');
+      expect(missing!.stderr).not.toContain('parse error');
+      expect(readdirSync(emptyDir)).toEqual([]);
+
       expect(errors).toEqual([]);
       expect(smallErrors).toEqual([]);
     } finally {

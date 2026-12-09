@@ -370,14 +370,16 @@ export default async function ApiDocsPage() {
             <CodeSample code={downloadLatestScript(apiBase)} label="下载整个版本的命令" testId="docs-script" />
             <ol className="bullets doc-steps">
               <li>
-                先读出最新版本的 ID（<code>RELEASE</code>）和这个版本的清单（<code>MANIFEST</code>）。
+                先读出最新版本的 ID（<code>RELEASE</code>）和这个版本的清单（<code>MANIFEST</code>
+                ）。读不到的时候（名字写错了、仓库不存在，或者它还没有发布过版本）会提示一句「没有读到……的已发布版本」，后面什么也不会下载。
               </li>
               <li>
                 循环逐个处理清单里的文件：已经下完并且核对无误的跳过，其余的下载。中断之后把整段再运行一遍，会从断开的地方接着传。
               </li>
               <li>
                 最后一行用清单里的 SHA-256 核对全部文件，每个文件输出一行：<code>OK</code> 是一致，<code>FAILED</code>{' '}
-                是对不上（换成 <code>sha256sum</code> 之后，这两个词可能随系统语言显示成别的文字）。某个文件一直对不上时，把它删掉再运行一遍。
+                是对不上（换成 <code>sha256sum</code> 之后，这两个词可能随系统语言显示成别的文字）。某个文件一直对不上时，把它删掉再运行一遍。全部一致时这段命令的退出状态是
+                0，有文件对不上或者没有读到版本时不是 0，写进自己的脚本时可以据此判断。
               </li>
             </ol>
             <p>
